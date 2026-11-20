@@ -1,0 +1,66 @@
+import { Args, Context, ID, Mutation, Parent, Query, ResolveField, Resolver } from '@nestjs/graphql';
+import { Client } from './client.entity';
+import { ClientsService } from './clients.service';
+import { CreateClientInput } from './dto/create-client.input';
+import { Holding } from '../holdings/holding.entity';
+import { HoldingsService } from '../holdings/holdings.service';
+import { AddHoldingInput } from '../holdings/dto/add-holding.input';
+import { PortfolioSummary } from '../portfolio/portfolio.models';
+import { PortfolioService } from '../portfolio/portfolio.service';
+import type { GqlContext } from '../graphql-context';
+
+/**
+ * Resolvers are the GraphQL version of controllers.
+ *  @Query / @Mutation  -> top-level operations
+ *  @ResolveField       -> fields on Client that are fetched only when the query asks for them
+ */
+@Resolver(() => Client)
+export class ClientsResolver {
+  constructor(
+    private readonly clientsService: ClientsService,
+    private readonly holdingsService: HoldingsService,
+    private readonly portfolioService: PortfolioService,
+  ) {}
+
+  @Query(() => [Client], { name: 'clients' })
+  findClients(): Promise<Client[]> {
+    return this.clientsService.findAll();
+  }
+
+  @Query(() => Client, { name: 'client' })
+  findClient(@Args('id', { type: () => ID }) id: string): Promise<Client> {
+    return this.clientsService.findOne(id);
+  }
+
+  @Mutation(() => Client)
+  createClient(@Args('input') input: CreateClientInput): Promise<Client> {
+    return this.clientsService.create(input);
+  }
+
+  @Mutation(() => Holding)
+  async addHolding(@Args('input') input: AddHoldingInput): Promise<Holding> {
+    await this.clientsService.findOne(input.clientId); // fail early with a clear "not found"
+    return this.holdingsService.add(input);
+  }
+
+  @Mutation(() => Boolean)
+  removeHolding(@Args('id', { type: () => ID }) id: string): Promise<boolean> {
+    return this.holdingsService.remove(id);
+  }
+
+  // ---- Fields on Client (only run when the query selects them) ----
+
+  @ResolveField('holdings', () => [Holding])
+  getHoldings(@Parent() client: Client, @Context() ctx: GqlContext): Promise<Holding[]> {
+    return ctx.loaders.holdingsByClient.load(client.id);
+  }
+
+  @ResolveField('portfolio', () => PortfolioSummary)
+  async getPortfolio(@Parent() client: Client, @Context() ctx: GqlContext): Promise<PortfolioSummary> {
+    const holdings = await ctx.loaders.holdingsByClient.load(client.id); // batched across all clients
+    return this.portfolioService.summarize(holdings);
+  }
+
+  // Client.founderProfile is resolved in founders/client-founder.resolver.ts,
+  // so this module doesn't depend on the founders module.
+}

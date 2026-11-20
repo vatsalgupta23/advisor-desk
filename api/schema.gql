@@ -1,0 +1,158 @@
+# ------------------------------------------------------
+# THIS FILE WAS AUTOMATICALLY GENERATED (DO NOT MODIFY)
+# ------------------------------------------------------
+
+input AddHoldingInput {
+  clientId: ID!
+  costBasisPerShare: Float!
+  shares: Float!
+  ticker: String!
+}
+
+enum AlertLevel {
+  CRITICAL
+  INFO
+  WARNING
+}
+
+type Client {
+  createdAt: DateTime!
+  email: String!
+  founderProfile: FounderProfile
+  holdings: [Holding!]!
+  id: ID!
+  name: String!
+  portfolio: PortfolioSummary!
+  type: ClientType!
+}
+
+enum ClientType {
+  FOUNDER
+  INDIVIDUAL
+}
+
+input CreateClientInput {
+  email: String!
+  name: String!
+  type: ClientType! = INDIVIDUAL
+}
+
+"""
+A date-time string at UTC, such as 2019-12-03T09:54:33Z, compliant with the date-time format.
+"""
+scalar DateTime
+
+type FounderAlert {
+  level: AlertLevel!
+  message: String!
+}
+
+"""Computed from a FounderProfile as of a date"""
+type FounderMetrics {
+  alerts: [FounderAlert!]!
+  cliffDate: String!
+  companyConcentrationPct: Float!
+  fullyVestedDate: String!
+
+  """Months of cash left; null if not burning cash"""
+  runwayMonths: Float
+  unvestedShares: Int!
+  unvestedValue: Float!
+  vestedPct: Float!
+  vestedShares: Int!
+  vestedValue: Float!
+}
+
+type FounderProfile {
+  cliffMonths: Int!
+  companyCash: Float!
+  companyName: String!
+  fairValuePerShare: Float!
+  filed83b: Boolean!
+  id: ID!
+  metrics(
+    """YYYY-MM-DD, defaults to today"""
+    asOf: String
+  ): FounderMetrics!
+  monthlyBurn: Float!
+  totalShares: Int!
+  vestingMonths: Int!
+  vestingStartDate: String!
+}
+
+type Holding {
+  costBasisPerShare: Float!
+  id: ID!
+  shares: Float!
+  ticker: String!
+}
+
+type Mutation {
+  addHolding(input: AddHoldingInput!): Holding!
+  createClient(input: CreateClientInput!): Client!
+  removeHolding(id: ID!): Boolean!
+  upsertFounderProfile(input: UpsertFounderProfileInput!): FounderProfile!
+}
+
+type PortfolioSummary {
+  """
+  True if any price is stale or demo data, so the UI can warn the advisor
+  """
+  hasUnreliablePrices: Boolean!
+  largestPositionPct: Float!
+
+  """Largest single-company position; use for concentration checks"""
+  largestStock: StockWeight
+  positions: [Position!]!
+  totalCostBasis: Float!
+  totalMarketValue: Float!
+  unrealizedGain: Float!
+  unrealizedGainPct: Float!
+}
+
+type Position {
+  costBasis: Float!
+  costBasisPerShare: Float!
+  holdingId: ID!
+  marketValue: Float!
+  price: Float!
+  priceSource: PriceSource!
+  shares: Float!
+  ticker: String!
+  unrealizedGain: Float!
+  unrealizedGainPct: Float!
+
+  """Share of the total portfolio value, 0-100"""
+  weightPct: Float!
+}
+
+enum PriceSource {
+  CACHED
+  DEMO
+  LIVE
+  STALE
+}
+
+type Query {
+  client(id: ID!): Client!
+  clients: [Client!]!
+}
+
+"""A single-company position (funds excluded)"""
+type StockWeight {
+  ticker: String!
+  weightPct: Float!
+}
+
+input UpsertFounderProfileInput {
+  clientId: String!
+  cliffMonths: Int! = 12
+  companyCash: Float!
+  companyName: String!
+  fairValuePerShare: Float!
+  filed83b: Boolean! = false
+  monthlyBurn: Float!
+  totalShares: Int!
+  vestingMonths: Int! = 48
+  vestingStartDate: String!
+}

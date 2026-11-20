@@ -1,0 +1,137 @@
+/**
+ * Every query asks for exactly the fields its screen shows. That is the main
+ * reason to use GraphQL: the client list never pays for position details,
+ * and the client page gets everything in one round trip.
+ */
+
+export type ClientType = 'INDIVIDUAL' | 'FOUNDER';
+export type PriceSource = 'LIVE' | 'CACHED' | 'STALE' | 'DEMO';
+export type AlertLevel = 'INFO' | 'WARNING' | 'CRITICAL';
+
+export interface Alert {
+  level: AlertLevel;
+  message: string;
+}
+
+export interface ClientListItem {
+  id: string;
+  name: string;
+  type: ClientType;
+  portfolio: {
+    totalMarketValue: number;
+    unrealizedGainPct: number;
+    largestStock: { ticker: string; weightPct: number } | null;
+  };
+  founderProfile: { metrics: { vestedValue: number; alerts: Alert[] } } | null;
+}
+
+export const CLIENT_LIST = /* GraphQL */ `
+  query ClientList {
+    clients {
+      id
+      name
+      type
+      portfolio { totalMarketValue unrealizedGainPct largestStock { ticker weightPct } }
+      founderProfile { metrics { vestedValue alerts { level message } } }
+    }
+  }
+`;
+
+export interface Position {
+  holdingId: string;
+  ticker: string;
+  shares: number;
+  costBasisPerShare: number;
+  price: number;
+  priceSource: PriceSource;
+  marketValue: number;
+  unrealizedGain: number;
+  unrealizedGainPct: number;
+  weightPct: number;
+}
+
+export interface FounderProfile {
+  companyName: string;
+  totalShares: number;
+  fairValuePerShare: number;
+  vestingStartDate: string;
+  cliffMonths: number;
+  vestingMonths: number;
+  filed83b: boolean;
+  companyCash: number;
+  monthlyBurn: number;
+  metrics: {
+    vestedShares: number;
+    vestedPct: number;
+    vestedValue: number;
+    unvestedValue: number;
+    cliffDate: string;
+    fullyVestedDate: string;
+    runwayMonths: number | null;
+    companyConcentrationPct: number;
+    alerts: Alert[];
+  };
+}
+
+export interface ClientDetail {
+  id: string;
+  name: string;
+  email: string;
+  type: ClientType;
+  portfolio: {
+    totalMarketValue: number;
+    totalCostBasis: number;
+    unrealizedGain: number;
+    unrealizedGainPct: number;
+    largestPositionPct: number;
+    hasUnreliablePrices: boolean;
+    positions: Position[];
+  };
+  founderProfile: FounderProfile | null;
+}
+
+export const CLIENT_DETAIL = /* GraphQL */ `
+  query ClientDetail($id: ID!) {
+    client(id: $id) {
+      id
+      name
+      email
+      type
+      portfolio {
+        totalMarketValue totalCostBasis unrealizedGain unrealizedGainPct largestPositionPct hasUnreliablePrices
+        positions { holdingId ticker shares costBasisPerShare price priceSource marketValue unrealizedGain unrealizedGainPct weightPct }
+      }
+      founderProfile {
+        companyName totalShares fairValuePerShare vestingStartDate cliffMonths vestingMonths filed83b companyCash monthlyBurn
+        metrics {
+          vestedShares vestedPct vestedValue unvestedValue cliffDate fullyVestedDate
+          runwayMonths companyConcentrationPct alerts { level message }
+        }
+      }
+    }
+  }
+`;
+
+export const ADD_HOLDING = /* GraphQL */ `
+  mutation AddHolding($input: AddHoldingInput!) {
+    addHolding(input: $input) { id }
+  }
+`;
+
+export const REMOVE_HOLDING = /* GraphQL */ `
+  mutation RemoveHolding($id: ID!) {
+    removeHolding(id: $id)
+  }
+`;
+
+export const CREATE_CLIENT = /* GraphQL */ `
+  mutation CreateClient($input: CreateClientInput!) {
+    createClient(input: $input) { id }
+  }
+`;
+
+export const UPSERT_FOUNDER = /* GraphQL */ `
+  mutation UpsertFounder($input: UpsertFounderProfileInput!) {
+    upsertFounderProfile(input: $input) { id }
+  }
+`;
