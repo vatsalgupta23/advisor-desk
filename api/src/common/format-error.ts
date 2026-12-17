@@ -27,7 +27,8 @@ export function formatGraphQLError(formatted: GraphQLFormattedError): GraphQLFor
 
   // GraphQL's own errors (bad query syntax, unknown field) are already safe and useful.
   if (formatted.extensions?.code !== 'INTERNAL_SERVER_ERROR') {
-    const { stacktrace, ...extensions } = formatted.extensions ?? {};
+    const extensions = { ...formatted.extensions };
+    delete extensions.stacktrace;
     return { ...formatted, extensions };
   }
 
