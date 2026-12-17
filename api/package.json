@@ -68,5 +68,9 @@
       "^.+\\.ts$": "ts-jest"
     },
     "testEnvironment": "node"
+  },
+  "overrides": {
+    "ws": "8.23.0",
+    "@graphql-tools/utils": "12.1.0"
   }
 }
