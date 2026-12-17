@@ -23,8 +23,10 @@ import { validateEnv } from './config/env';
         type: 'postgres',
         url: config.get<string>('DATABASE_URL'),
         autoLoadEntities: true,
-        // Creates/updates tables from the entities. Fine for a demo; production uses migrations.
-        synchronize: true,
+        // Schema changes are applied by migrations (src/migrations), never by auto-sync.
+        synchronize: false,
+        migrations: [__dirname + '/migrations/*.{ts,js}'],
+        migrationsRun: true,
         // Set DB_LOGGING=true in .env to print every SQL query (handy for seeing DataLoader batching).
         logging: config.get<boolean>('DB_LOGGING') === true,
       }),

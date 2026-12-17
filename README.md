@@ -42,12 +42,15 @@ docker compose up -d
 
 No Docker? Install PostgreSQL, then create a user `advisor` with password `advisor` and a database `advisor_desk`.
 
+> If your local database was created by the old auto-sync (before migrations existed), reset it first with `docker compose down -v && docker compose up -d`. This deletes all local data. Then run the migrations below.
+
 **2. Start the API** (terminal 1)
 
 ```bash
 cd api
 npm install
 cp .env.example .env        # Windows: copy .env.example .env
+npm run migration:run       # creates the tables
 npm run seed                # adds 4 demo clients
 npm run dev
 ```

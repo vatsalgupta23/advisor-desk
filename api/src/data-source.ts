@@ -1,0 +1,18 @@
+import 'reflect-metadata';
+import { config } from 'dotenv';
+import { DataSource } from 'typeorm';
+import { Client } from './clients/client.entity';
+import { Holding } from './holdings/holding.entity';
+import { FounderProfile } from './founders/founder-profile.entity';
+import { validateEnv } from './config/env';
+
+config();
+
+/** Standalone DataSource used by the TypeORM CLI (migrations) and the seed script. */
+export const AppDataSource = new DataSource({
+  type: 'postgres',
+  url: validateEnv(process.env).DATABASE_URL,
+  entities: [Client, Holding, FounderProfile],
+  migrations: [__dirname + '/migrations/*.{ts,js}'],
+  synchronize: false,
+});
