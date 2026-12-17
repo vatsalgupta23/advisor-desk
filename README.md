@@ -44,6 +44,8 @@ No Docker? Install PostgreSQL, then create a user `advisor` with password `advis
 
 > If your local database was created by the old auto-sync (before migrations existed), reset it first with `docker compose down -v && docker compose up -d`. This deletes all local data. Then run the migrations below.
 
+After changing an entity, generate a migration with `npm run migration:generate -- src/migrations/<Name>` (run from `api/`), review it, and commit it.
+
 **2. Start the API** (terminal 1)
 
 ```bash
