@@ -1,3 +1,4 @@
+import { Throttle } from '@nestjs/throttler';
 import { Args, Context, ID, Mutation, Parent, Query, ResolveField, Resolver } from '@nestjs/graphql';
 import { Client } from './client.entity';
 import { ClientsService } from './clients.service';
@@ -32,17 +33,20 @@ export class ClientsResolver {
     return this.clientsService.findOne(id);
   }
 
+  @Throttle({ default: { limit: 60, ttl: 60_000 } })
   @Mutation(() => Client)
   createClient(@Args('input') input: CreateClientInput): Promise<Client> {
     return this.clientsService.create(input);
   }
 
+  @Throttle({ default: { limit: 60, ttl: 60_000 } })
   @Mutation(() => Holding)
   async addHolding(@Args('input') input: AddHoldingInput): Promise<Holding> {
     await this.clientsService.findOne(input.clientId); // fail early with a clear "not found"
     return this.holdingsService.add(input);
   }
 
+  @Throttle({ default: { limit: 60, ttl: 60_000 } })
   @Mutation(() => Boolean)
   removeHolding(@Args('id', { type: () => ID }) id: string): Promise<boolean> {
     return this.holdingsService.remove(id);

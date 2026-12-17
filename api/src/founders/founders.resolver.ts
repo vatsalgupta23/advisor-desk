@@ -1,3 +1,4 @@
+import { Throttle } from '@nestjs/throttler';
 import { Args, Context, Mutation, Parent, ResolveField, Resolver } from '@nestjs/graphql';
 import { FounderProfile } from './founder-profile.entity';
 import { FounderMetrics, UpsertFounderProfileInput } from './founder.models';
@@ -32,6 +33,7 @@ export class FoundersResolver {
     return calculateFounder(profile, totalMarketValue, date) as FounderMetrics;
   }
 
+  @Throttle({ default: { limit: 60, ttl: 60_000 } })
   @Mutation(() => FounderProfile)
   async upsertFounderProfile(@Args('input') input: UpsertFounderProfileInput): Promise<FounderProfile> {
     const client = await this.clientsService.findOne(input.clientId); // throws if the client doesn't exist
