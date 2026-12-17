@@ -7,6 +7,7 @@ import { calculateFounder } from './founder.calc';
 import { PortfolioService } from '../portfolio/portfolio.service';
 import { ClientsService } from '../clients/clients.service';
 import { ClientType } from '../clients/client.entity';
+import { ParseIsoDatePipe } from '../common/parse-iso-date.pipe';
 import type { GqlContext } from '../graphql-context';
 
 @Resolver(() => FounderProfile)
@@ -25,7 +26,8 @@ export class FoundersResolver {
   async getMetrics(
     @Parent() profile: FounderProfile,
     @Context() ctx: GqlContext,
-    @Args('asOf', { nullable: true, description: 'YYYY-MM-DD, defaults to today' }) asOf?: string,
+    @Args('asOf', { nullable: true, description: 'YYYY-MM-DD, defaults to today' }, ParseIsoDatePipe)
+    asOf?: string,
   ): Promise<FounderMetrics> {
     const holdings = await ctx.loaders.holdingsByClient.load(profile.clientId);
     const { totalMarketValue } = await this.portfolioService.summarize(holdings);

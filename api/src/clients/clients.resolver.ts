@@ -1,3 +1,4 @@
+import { ParseUUIDPipe } from '@nestjs/common';
 import { Throttle } from '@nestjs/throttler';
 import { Args, Context, ID, Mutation, Parent, Query, ResolveField, Resolver } from '@nestjs/graphql';
 import { Client } from './client.entity';
@@ -29,7 +30,7 @@ export class ClientsResolver {
   }
 
   @Query(() => Client, { name: 'client' })
-  findClient(@Args('id', { type: () => ID }) id: string): Promise<Client> {
+  findClient(@Args('id', { type: () => ID }, new ParseUUIDPipe()) id: string): Promise<Client> {
     return this.clientsService.findOne(id);
   }
 
@@ -48,7 +49,7 @@ export class ClientsResolver {
 
   @Throttle({ default: { limit: 60, ttl: 60_000 } })
   @Mutation(() => Boolean)
-  removeHolding(@Args('id', { type: () => ID }) id: string): Promise<boolean> {
+  removeHolding(@Args('id', { type: () => ID }, new ParseUUIDPipe()) id: string): Promise<boolean> {
     return this.holdingsService.remove(id);
   }
 
