@@ -10,11 +10,12 @@ import { HoldingsService } from './holdings/holdings.service';
 import { FoundersModule } from './founders/founders.module';
 import { GqlContext } from './graphql-context';
 import { formatGraphQLError } from './common/format-error';
+import { validateEnv } from './config/env';
 
 @Module({
   imports: [
-    // Reads .env into ConfigService
-    ConfigModule.forRoot({ isGlobal: true }),
+    // Reads .env into ConfigService and fails fast on invalid/missing variables
+    ConfigModule.forRoot({ isGlobal: true, validate: validateEnv }),
 
     TypeOrmModule.forRootAsync({
       inject: [ConfigService],
@@ -25,7 +26,7 @@ import { formatGraphQLError } from './common/format-error';
         // Creates/updates tables from the entities. Fine for a demo; production uses migrations.
         synchronize: true,
         // Set DB_LOGGING=true in .env to print every SQL query (handy for seeing DataLoader batching).
-        logging: config.get('DB_LOGGING') === 'true',
+        logging: config.get<boolean>('DB_LOGGING') === true,
       }),
     }),
 
