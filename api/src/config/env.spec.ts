@@ -29,8 +29,39 @@ describe('validateEnv', () => {
   });
 
   it('closes CORS by default in production', () => {
-    const env = validateEnv({ NODE_ENV: 'production', DATABASE_URL: 'postgres://x' });
-    expect(env.CORS_ORIGINS).toEqual([]);
-    expect(validateEnv({ NODE_ENV: 'production', DATABASE_URL: 'postgres://x', CORS_ORIGINS: '  ' }).CORS_ORIGINS).toEqual([]);
+    const prod = { NODE_ENV: 'production', DATABASE_URL: 'postgres://x', SESSION_SECRET: 'x'.repeat(32) };
+    expect(validateEnv(prod).CORS_ORIGINS).toEqual([]);
+    expect(validateEnv({ ...prod, CORS_ORIGINS: '  ' }).CORS_ORIGINS).toEqual([]);
+  });
+
+  describe('SESSION_SECRET / DEMO_MODE / TRUST_PROXY', () => {
+    const prod = { NODE_ENV: 'production', DATABASE_URL: 'postgres://x' };
+
+    it('requires SESSION_SECRET in production', () => {
+      expect(() => validateEnv(prod)).toThrow(/SESSION_SECRET/);
+    });
+
+    it('rejects a 31-character SESSION_SECRET in production', () => {
+      expect(() => validateEnv({ ...prod, SESSION_SECRET: 'x'.repeat(31) })).toThrow(/SESSION_SECRET/);
+      expect(validateEnv({ ...prod, SESSION_SECRET: 'x'.repeat(32) }).SESSION_SECRET).toBe('x'.repeat(32));
+    });
+
+    it('falls back to a dev-only secret outside production', () => {
+      expect(validateEnv({ DATABASE_URL: 'x' }).SESSION_SECRET.length).toBeGreaterThanOrEqual(32);
+    });
+
+    it('defaults DEMO_MODE and TRUST_PROXY to false and accepts true', () => {
+      const d = validateEnv({ DATABASE_URL: 'x' });
+      expect(d.DEMO_MODE).toBe(false);
+      expect(d.TRUST_PROXY).toBe(false);
+      const t = validateEnv({ DATABASE_URL: 'x', DEMO_MODE: 'true', TRUST_PROXY: 'true' });
+      expect(t.DEMO_MODE).toBe(true);
+      expect(t.TRUST_PROXY).toBe(true);
+    });
+
+    it('rejects non-boolean DEMO_MODE / TRUST_PROXY', () => {
+      expect(() => validateEnv({ DATABASE_URL: 'x', DEMO_MODE: 'yes' })).toThrow(/DEMO_MODE/);
+      expect(() => validateEnv({ DATABASE_URL: 'x', TRUST_PROXY: '1' })).toThrow(/TRUST_PROXY/);
+    });
   });
 });

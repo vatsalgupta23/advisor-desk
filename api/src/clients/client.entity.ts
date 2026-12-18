@@ -1,5 +1,6 @@
 import { Field, ID, ObjectType, registerEnumType } from '@nestjs/graphql';
-import { Column, CreateDateColumn, Entity, OneToMany, OneToOne, PrimaryGeneratedColumn } from 'typeorm';
+import { Column, CreateDateColumn, Entity, Index, JoinColumn, ManyToOne, OneToMany, OneToOne, PrimaryGeneratedColumn } from 'typeorm';
+import { Advisor } from '../auth/advisor.entity';
 import { Holding } from '../holdings/holding.entity';
 import { FounderProfile } from '../founders/founder-profile.entity';
 
@@ -17,6 +18,7 @@ registerEnumType(ClientType, { name: 'ClientType' });
  */
 @ObjectType()
 @Entity()
+@Index(['advisorId', 'email'], { unique: true })
 export class Client {
   @Field(() => ID)
   @PrimaryGeneratedColumn('uuid')
@@ -27,8 +29,16 @@ export class Client {
   name: string;
 
   @Field()
-  @Column({ unique: true })
+  @Column()
   email: string;
+
+  /** Owner. Not exposed over GraphQL. */
+  @Column('uuid')
+  advisorId: string;
+
+  @ManyToOne(() => Advisor, { onDelete: 'CASCADE', nullable: false })
+  @JoinColumn({ name: 'advisorId' })
+  advisor?: Advisor;
 
   @Field(() => ClientType)
   @Column({ type: 'enum', enum: ClientType, default: ClientType.INDIVIDUAL })
