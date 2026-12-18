@@ -1,0 +1,119 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  api:
+    name: API
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: api
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: advisor
+          POSTGRES_PASSWORD: advisor
+          POSTGRES_DB: advisor_desk
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U advisor -d advisor_desk"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      DATABASE_URL: postgres://advisor:advisor@localhost:5432/advisor_desk
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: api/package-lock.json
+      - run: npm ci
+      - run: npm run lint
+      - run: npm run typecheck
+      - name: Run migrations
+        run: npm run migration:run
+      - name: Fail if migrations are pending
+        run: |
+          out="$(npm run --silent migration:show)"
+          echo "$out"
+          if echo "$out" | grep -qE '^\s*\[ \]'; then
+            echo "::error::Pending migrations found"
+            exit 1
+          fi
+      - run: npm test
+      - run: npm run build
+      - name: Boot smoke test
+        env:
+          PORT: "4000"
+          NODE_ENV: production
+          CORS_ORIGINS: http://localhost:3000
+        run: |
+          node dist/main.js > /tmp/api.log 2>&1 &
+          pid=$!
+          ok=0
+          for i in $(seq 1 30); do
+            if ! kill -0 "$pid" 2>/dev/null; then break; fi
+            resp="$(curl -s -X POST http://localhost:4000/graphql \
+              -H 'content-type: application/json' \
+              --data '{"query":"{ clients { id } }"}' || true)"
+            if echo "$resp" | grep -q '"data"'; then ok=1; break; fi
+            sleep 1
+          done
+          kill "$pid" 2>/dev/null || true
+          if [ "$ok" != 1 ]; then
+            echo "::error::API did not answer a GraphQL query"
+            cat /tmp/api.log
+            exit 1
+          fi
+          echo "Smoke test response: $resp"
+      - run: npm audit --audit-level=high --omit=dev
+
+  web:
+    name: Web
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - run: npm ci
+      - run: npm run lint
+      - run: npm run typecheck
+      - run: npm run build
+        env:
+          API_URL: http://localhost:4000/graphql
+      - run: npm audit --audit-level=high --omit=dev
+
+  secrets:
+    name: Secret scan
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - uses: gitleaks/gitleaks-action@e0c47f4f8be36e29cdc102c57e68cb5cbf0e8d1e # v3.0.0
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
