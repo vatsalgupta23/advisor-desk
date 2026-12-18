@@ -55,7 +55,9 @@ export function validateEnv(raw: Record<string, unknown>): Env {
     errors.push(`DB_LOGGING must be "true" or "false" (got "${dbLoggingRaw}")`);
   }
 
-  const corsOrigins = (str(raw, 'CORS_ORIGINS') ?? 'http://localhost:3000')
+  // Closed by default in production (no browser origins); open to the local web app elsewhere.
+  const corsDefault = nodeEnv === 'production' ? '' : 'http://localhost:3000';
+  const corsOrigins = (str(raw, 'CORS_ORIGINS') ?? corsDefault)
     .split(',')
     .map((o) => o.trim())
     .filter(Boolean);

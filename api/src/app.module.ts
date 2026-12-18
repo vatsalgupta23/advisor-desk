@@ -15,6 +15,7 @@ import { GqlContext } from './graphql-context';
 import { formatGraphQLError } from './common/format-error';
 import { validateEnv } from './config/env';
 import { GqlThrottlerGuard } from './common/gql-throttler.guard';
+import { THROTTLE_ERROR_MESSAGE } from './common/throttle.config';
 
 @Module({
   imports: [
@@ -38,7 +39,7 @@ import { GqlThrottlerGuard } from './common/gql-throttler.guard';
 
     // Global rate limit per client IP; mutations tighten it with @Throttle.
     // 600/min because all browser traffic arrives from the single Next.js server IP for now.
-    ThrottlerModule.forRoot([{ ttl: 60_000, limit: 600 }]),
+    ThrottlerModule.forRoot({ throttlers: [{ ttl: 60_000, limit: 600 }], errorMessage: THROTTLE_ERROR_MESSAGE }),
 
     // Code-first GraphQL: the schema is generated from the TypeScript decorators.
     GraphQLModule.forRootAsync<ApolloDriverConfig>({
@@ -48,7 +49,8 @@ import { GqlThrottlerGuard } from './common/gql-throttler.guard';
       useFactory: (holdingsService: HoldingsService, config: ConfigService) => {
         const isProd = config.get<string>('NODE_ENV') === 'production';
         return {
-          autoSchemaFile: join(process.cwd(), 'schema.gql'), // written to disk so you can read it
+          // In dev the schema is written to disk so you can read it; in production it stays in memory.
+          autoSchemaFile: isProd ? true : join(process.cwd(), 'schema.gql'),
           sortSchema: true,
           playground: false,
           graphiql: !isProd, // in-browser query editor at http://localhost:4000/graphql (dev only)

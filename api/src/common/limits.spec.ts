@@ -67,13 +67,14 @@ describe('input length and range limits', () => {
 
 describe('GraphQL depth limit', () => {
   const schema = buildSchema('type N { n: N, v: Int } type Query { n: N }');
+  const DEPTH = 8; // nest(n) puts the leaf field at depth n (root field = depth 0)
   const nest = (levels: number) => `{ ${'n { '.repeat(levels)}v ${'} '.repeat(levels)}}`;
 
-  it('allows depth 8', () => {
-    expect(gqlValidate(schema, parse(nest(7)), [depthLimit(8)])).toHaveLength(0);
+  it('allows the maximum depth of 8', () => {
+    expect(gqlValidate(schema, parse(nest(DEPTH)), [depthLimit(8)])).toHaveLength(0);
   });
 
-  it('rejects depth 9 with one error', () => {
-    expect(gqlValidate(schema, parse(nest(9)), [depthLimit(8)])).toHaveLength(1);
+  it('rejects one level deeper (depth 9) with one error', () => {
+    expect(gqlValidate(schema, parse(nest(DEPTH + 1)), [depthLimit(8)])).toHaveLength(1);
   });
 });

@@ -1,5 +1,6 @@
 import { ThrottlerException } from '@nestjs/throttler';
 import { formatGraphQLError } from './format-error';
+import { THROTTLE_ERROR_MESSAGE } from './throttle.config';
 
 describe('formatGraphQLError', () => {
   it('maps a 429 from the throttler to TOO_MANY_REQUESTS', () => {
@@ -24,5 +25,16 @@ describe('formatGraphQLError', () => {
       { originalError: new ThrottlerException() },
     );
     expect(result.extensions?.code).toBe('TOO_MANY_REQUESTS');
+  });
+
+  it('does not expose the exception class name to clients', () => {
+    const exception = new ThrottlerException(THROTTLE_ERROR_MESSAGE);
+    const result = formatGraphQLError(
+      { message: `ThrottlerException: ${exception.message}`, extensions: { code: 'INTERNAL_SERVER_ERROR' } },
+      { originalError: exception },
+    );
+    expect(result.extensions?.code).toBe('TOO_MANY_REQUESTS');
+    expect(result.message).toBe(THROTTLE_ERROR_MESSAGE);
+    expect(result.message).not.toContain('ThrottlerException');
   });
 });

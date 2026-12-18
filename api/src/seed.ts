@@ -17,6 +17,14 @@ function monthsAgo(n: number, dayOffset = 0): string {
 }
 
 async function seed() {
+  if (process.env.NODE_ENV === 'production' && process.env.ALLOW_SEED_IN_PRODUCTION !== 'true') {
+    console.error(
+      'Refusing to seed: this script truncates all tables and NODE_ENV=production. ' +
+        'Set ALLOW_SEED_IN_PRODUCTION=true only if you really mean to wipe this database.',
+    );
+    process.exit(1);
+  }
+
   const db = AppDataSource;
   await db.initialize();
 

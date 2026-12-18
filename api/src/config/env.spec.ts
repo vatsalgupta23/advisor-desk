@@ -27,4 +27,10 @@ describe('validateEnv', () => {
     });
     expect(env.CORS_ORIGINS).toEqual(['https://a.com', 'https://b.com']);
   });
+
+  it('closes CORS by default in production', () => {
+    const env = validateEnv({ NODE_ENV: 'production', DATABASE_URL: 'postgres://x' });
+    expect(env.CORS_ORIGINS).toEqual([]);
+    expect(validateEnv({ NODE_ENV: 'production', DATABASE_URL: 'postgres://x', CORS_ORIGINS: '  ' }).CORS_ORIGINS).toEqual([]);
+  });
 });
