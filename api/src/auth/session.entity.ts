@@ -1,4 +1,4 @@
-import { Column, CreateDateColumn, Entity, JoinColumn, ManyToOne, PrimaryGeneratedColumn } from 'typeorm';
+import { Column, CreateDateColumn, Entity, Index, JoinColumn, ManyToOne, PrimaryGeneratedColumn } from 'typeorm';
 import { Advisor } from './advisor.entity';
 
 /** Only sha256(token) is stored; the raw token lives only in the user's cookie. */
@@ -10,6 +10,8 @@ export class Session {
   @Column({ unique: true })
   tokenHash: string;
 
+  // Indexed for per-advisor cleanup and for the FK's ON DELETE CASCADE.
+  @Index()
   @Column('uuid')
   advisorId: string;
 

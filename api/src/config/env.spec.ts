@@ -1,4 +1,4 @@
-import { validateEnv } from './env';
+import { DEV_ONLY_SESSION_SECRET, validateEnv } from './env';
 
 describe('validateEnv', () => {
   it('requires DATABASE_URL in production', () => {
@@ -44,6 +44,10 @@ describe('validateEnv', () => {
     it('rejects a 31-character SESSION_SECRET in production', () => {
       expect(() => validateEnv({ ...prod, SESSION_SECRET: 'x'.repeat(31) })).toThrow(/SESSION_SECRET/);
       expect(validateEnv({ ...prod, SESSION_SECRET: 'x'.repeat(32) }).SESSION_SECRET).toBe('x'.repeat(32));
+    });
+
+    it('rejects the dev-only fallback secret in production', () => {
+      expect(() => validateEnv({ ...prod, SESSION_SECRET: DEV_ONLY_SESSION_SECRET })).toThrow(/SESSION_SECRET/);
     });
 
     it('falls back to a dev-only secret outside production', () => {

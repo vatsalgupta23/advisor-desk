@@ -74,6 +74,8 @@ export function validateEnv(raw: Record<string, unknown>): Env {
     if (!sessionSecret) errors.push('SESSION_SECRET is required in production');
     else if (sessionSecret.length < MIN_SESSION_SECRET_LENGTH)
       errors.push(`SESSION_SECRET must be at least ${MIN_SESSION_SECRET_LENGTH} characters in production`);
+    else if (sessionSecret === DEV_ONLY_SESSION_SECRET)
+      errors.push('SESSION_SECRET must not be the published dev-only value in production');
   } else if (!sessionSecret) {
     sessionSecret = DEV_ONLY_SESSION_SECRET;
   }
