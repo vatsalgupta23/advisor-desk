@@ -16,6 +16,8 @@ import { formatGraphQLError } from './common/format-error';
 import { validateEnv } from './config/env';
 import { GqlThrottlerGuard } from './common/gql-throttler.guard';
 import { THROTTLE_ERROR_MESSAGE } from './common/throttle.config';
+import { AuthModule } from './auth/auth.module';
+import { AuthGuard } from './auth/auth.guard';
 
 @Module({
   imports: [
@@ -68,9 +70,14 @@ import { THROTTLE_ERROR_MESSAGE } from './common/throttle.config';
       },
     }),
 
+    AuthModule,
     ClientsModule,
     FoundersModule,
   ],
-  providers: [{ provide: APP_GUARD, useClass: GqlThrottlerGuard }],
+  // Order matters: AuthGuard runs first so the advisor is on the context, then the rate limiter.
+  providers: [
+    { provide: APP_GUARD, useExisting: AuthGuard },
+    { provide: APP_GUARD, useClass: GqlThrottlerGuard },
+  ],
 })
 export class AppModule {}
