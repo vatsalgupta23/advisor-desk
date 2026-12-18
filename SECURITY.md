@@ -16,7 +16,7 @@ Out of scope: findings that need a compromised machine or stolen credentials, de
 
 ## Response time
 
-I aim to acknowledge a report within 3 working days and to share a fix or a plan within 14 days. You will be credited in the fix unless you prefer not to be.
+This is a personal project maintained on a best-effort basis. I'll acknowledge reports and work on fixes as quickly as I can. You will be credited in the fix unless you prefer not to be.
 
 ## Dependency overrides and known advisories
 
