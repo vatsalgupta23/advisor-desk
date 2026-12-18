@@ -1,14 +1,12 @@
 # Production Foundation Implementation Plan
 
-> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
-
 **Goal:** Make Advisor Desk safe to deploy: lint, type-check, migrations, env validation, API and web security hardening, CI/CD and Dependabot. No user-visible features change.
 
 **Architecture:** API (NestJS) gets a `config/env.ts` validator, TypeORM migrations via a standalone `data-source.ts`, security middleware in `main.ts`, and a GraphQL depth limit. Web (Next.js) gets a `proxy.ts` that sets a per-request CSP nonce plus static headers in `next.config.ts`. GitHub Actions runs everything on PRs and pushes to `main`.
 
 **Tech Stack:** Node 22, NestJS 11, TypeORM 0.3, Next.js 16, ESLint 9 flat config + typescript-eslint, helmet, @nestjs/throttler, graphql-depth-limit, GitHub Actions.
 
-**Spec:** `docs/superpowers/specs/2026-12-17-production-ready-design.md` (section "PR 1").
+**Spec:** `docs/specs/2026-12-17-production-ready-design.md` (section "PR 1").
 
 ## Global Constraints
 - Branch `feature/production-foundation`; one PR, squash-merged after CI is green.
