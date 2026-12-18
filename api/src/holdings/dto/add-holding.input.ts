@@ -1,5 +1,5 @@
 import { Field, Float, ID, InputType } from '@nestjs/graphql';
-import { IsPositive, IsUUID, Matches } from 'class-validator';
+import { IsPositive, Max, IsUUID, Matches } from 'class-validator';
 
 /** Validated by the global ValidationPipe before the resolver runs. */
 @InputType()
@@ -14,9 +14,11 @@ export class AddHoldingInput {
 
   @Field(() => Float)
   @IsPositive()
+  @Max(1e12)
   shares: number;
 
   @Field(() => Float)
   @IsPositive()
+  @Max(1e12)
   costBasisPerShare: number;
 }

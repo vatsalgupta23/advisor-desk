@@ -1,5 +1,7 @@
 # Advisor Desk
 
+[![CI](https://github.com/vatsalgupta23/advisor-desk/actions/workflows/ci.yml/badge.svg)](https://github.com/vatsalgupta23/advisor-desk/actions/workflows/ci.yml)
+
 A small internal tool for financial advisors. It shows each client's portfolio with live prices, flags clients who need attention, and adds a **founder view** for clients who run early-stage startups: equity vesting, the company's cash runway, and how much of their wealth sits in one private company.
 
 Built with the same stack as many modern fintech platforms:
@@ -32,7 +34,7 @@ The browser never calls the API directly. Next.js talks to it from the server, s
 
 ## Run it locally
 
-You need **Node.js 20+** and either **Docker** (easiest) or a local PostgreSQL 16.
+You need **Node.js 22+** and either **Docker** (easiest) or a local PostgreSQL 16.
 
 **1. Start the database**
 
@@ -42,12 +44,17 @@ docker compose up -d
 
 No Docker? Install PostgreSQL, then create a user `advisor` with password `advisor` and a database `advisor_desk`.
 
+> If your local database was created by the old auto-sync (before migrations existed), reset it first with `docker compose down -v && docker compose up -d`. This deletes all local data. Then run the migrations below.
+
+After changing an entity, generate a migration with `npm run migration:generate -- src/migrations/<Name>` (run from `api/`), review it, and commit it.
+
 **2. Start the API** (terminal 1)
 
 ```bash
 cd api
 npm install
 cp .env.example .env        # Windows: copy .env.example .env
+npm run migration:run       # creates the tables
 npm run seed                # adds 4 demo clients
 npm run dev
 ```
@@ -139,9 +146,12 @@ web/
   components/                Forms (client components) and display pieces
 ```
 
+## Security
+
+See [SECURITY.md](SECURITY.md) for how to report a vulnerability and for the current dependency notes.
+
 ## Known limits and next steps
 
-- `synchronize: true` builds tables from entities. Production would use TypeORM migrations.
 - No login yet. A real version needs auth and per-advisor access rules so advisors only see their own clients.
 - `Client.founderProfile` is loaded per client. It could use a DataLoader like holdings.
 - Prices are fetched one ticker at a time because the free FMP plan has no batch endpoint.

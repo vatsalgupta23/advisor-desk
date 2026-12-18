@@ -1,3 +1,4 @@
+import { Throttle } from '@nestjs/throttler';
 import { Args, Context, Mutation, Parent, ResolveField, Resolver } from '@nestjs/graphql';
 import { FounderProfile } from './founder-profile.entity';
 import { FounderMetrics, UpsertFounderProfileInput } from './founder.models';
@@ -6,6 +7,7 @@ import { calculateFounder } from './founder.calc';
 import { PortfolioService } from '../portfolio/portfolio.service';
 import { ClientsService } from '../clients/clients.service';
 import { ClientType } from '../clients/client.entity';
+import { ParseIsoDatePipe } from '../common/parse-iso-date.pipe';
 import type { GqlContext } from '../graphql-context';
 
 @Resolver(() => FounderProfile)
@@ -24,7 +26,8 @@ export class FoundersResolver {
   async getMetrics(
     @Parent() profile: FounderProfile,
     @Context() ctx: GqlContext,
-    @Args('asOf', { nullable: true, description: 'YYYY-MM-DD, defaults to today' }) asOf?: string,
+    @Args('asOf', { nullable: true, description: 'YYYY-MM-DD, defaults to today' }, ParseIsoDatePipe)
+    asOf?: string,
   ): Promise<FounderMetrics> {
     const holdings = await ctx.loaders.holdingsByClient.load(profile.clientId);
     const { totalMarketValue } = await this.portfolioService.summarize(holdings);
@@ -32,6 +35,7 @@ export class FoundersResolver {
     return calculateFounder(profile, totalMarketValue, date) as FounderMetrics;
   }
 
+  @Throttle({ default: { limit: 60, ttl: 60_000 } })
   @Mutation(() => FounderProfile)
   async upsertFounderProfile(@Args('input') input: UpsertFounderProfileInput): Promise<FounderProfile> {
     const client = await this.clientsService.findOne(input.clientId); // throws if the client doesn't exist

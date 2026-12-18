@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import './globals.css';
+import { publicSans } from './fonts';
 import { gql } from '@/lib/graphql';
 import { CLIENT_LIST, type ClientListItem } from '@/lib/queries';
 import { money } from '@/lib/format';
@@ -26,15 +27,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
   const { clients, error } = await loadClients();
 
   return (
-    <html lang="en">
-      <head>
-        <link rel="preconnect" href="https://fonts.googleapis.com" />
-        <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="" />
-        <link
-          rel="stylesheet"
-          href="https://fonts.googleapis.com/css2?family=Public+Sans:wght@400;500;600;700&display=swap"
-        />
-      </head>
+    <html lang="en" className={publicSans.variable}>
       <body>
         <div className="desk">
           <nav className="rail" aria-label="Clients">

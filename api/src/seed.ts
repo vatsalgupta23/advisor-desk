@@ -3,13 +3,10 @@
  * Run with: npm run seed   (safe to re-run; it wipes and re-creates the demo data)
  */
 import 'reflect-metadata';
-import { config } from 'dotenv';
-import { DataSource } from 'typeorm';
 import { Client, ClientType } from './clients/client.entity';
 import { Holding } from './holdings/holding.entity';
 import { FounderProfile } from './founders/founder-profile.entity';
-
-config();
+import { AppDataSource } from './data-source';
 
 /** A date N months before today, as YYYY-MM-DD, so the demo always looks current. */
 function monthsAgo(n: number, dayOffset = 0): string {
@@ -20,12 +17,15 @@ function monthsAgo(n: number, dayOffset = 0): string {
 }
 
 async function seed() {
-  const db = new DataSource({
-    type: 'postgres',
-    url: process.env.DATABASE_URL,
-    entities: [Client, Holding, FounderProfile],
-    synchronize: true,
-  });
+  if (process.env.NODE_ENV === 'production' && process.env.ALLOW_SEED_IN_PRODUCTION !== 'true') {
+    console.error(
+      'Refusing to seed: this script truncates all tables and NODE_ENV=production. ' +
+        'Set ALLOW_SEED_IN_PRODUCTION=true only if you really mean to wipe this database.',
+    );
+    process.exit(1);
+  }
+
+  const db = AppDataSource;
   await db.initialize();
 
   await db.query('TRUNCATE "founder_profile", "holding", "client" CASCADE');

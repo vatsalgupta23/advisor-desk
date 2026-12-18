@@ -1,5 +1,8 @@
 import { join } from 'path';
 import { Module } from '@nestjs/common';
+import { APP_GUARD } from '@nestjs/core';
+import { ThrottlerModule } from '@nestjs/throttler';
+import depthLimit from 'graphql-depth-limit';
 import { ConfigModule, ConfigService } from '@nestjs/config';
 import { GraphQLModule } from '@nestjs/graphql';
 import { ApolloDriver, ApolloDriverConfig } from '@nestjs/apollo';
@@ -10,11 +13,14 @@ import { HoldingsService } from './holdings/holdings.service';
 import { FoundersModule } from './founders/founders.module';
 import { GqlContext } from './graphql-context';
 import { formatGraphQLError } from './common/format-error';
+import { validateEnv } from './config/env';
+import { GqlThrottlerGuard } from './common/gql-throttler.guard';
+import { THROTTLE_ERROR_MESSAGE } from './common/throttle.config';
 
 @Module({
   imports: [
-    // Reads .env into ConfigService
-    ConfigModule.forRoot({ isGlobal: true }),
+    // Reads .env into ConfigService and fails fast on invalid/missing variables
+    ConfigModule.forRoot({ isGlobal: true, validate: validateEnv }),
 
     TypeOrmModule.forRootAsync({
       inject: [ConfigService],
@@ -22,34 +28,49 @@ import { formatGraphQLError } from './common/format-error';
         type: 'postgres',
         url: config.get<string>('DATABASE_URL'),
         autoLoadEntities: true,
-        // Creates/updates tables from the entities. Fine for a demo; production uses migrations.
-        synchronize: true,
+        // Schema changes are applied by migrations (src/migrations), never by auto-sync.
+        synchronize: false,
+        migrations: [__dirname + '/migrations/*.{ts,js}'],
+        migrationsRun: true,
         // Set DB_LOGGING=true in .env to print every SQL query (handy for seeing DataLoader batching).
-        logging: config.get('DB_LOGGING') === 'true',
+        logging: config.get<boolean>('DB_LOGGING') === true,
       }),
     }),
+
+    // Global rate limit per client IP; mutations tighten it with @Throttle.
+    // 600/min because all browser traffic arrives from the single Next.js server IP for now.
+    ThrottlerModule.forRoot({ throttlers: [{ ttl: 60_000, limit: 600 }], errorMessage: THROTTLE_ERROR_MESSAGE }),
 
     // Code-first GraphQL: the schema is generated from the TypeScript decorators.
     GraphQLModule.forRootAsync<ApolloDriverConfig>({
       driver: ApolloDriver,
       imports: [HoldingsModule],
-      inject: [HoldingsService],
-      useFactory: (holdingsService: HoldingsService) => ({
-        autoSchemaFile: join(process.cwd(), 'schema.gql'), // written to disk so you can read it
-        sortSchema: true,
-        playground: false,
-        graphiql: true, // in-browser query editor at http://localhost:4000/graphql
-        includeStacktraceInErrorResponses: false,
-        formatError: formatGraphQLError,
-        // A fresh context per request: new DataLoaders, so batching/caching never leaks between users.
-        context: (): GqlContext => ({
-          loaders: { holdingsByClient: holdingsService.createLoader() },
-        }),
-      }),
+      inject: [HoldingsService, ConfigService],
+      useFactory: (holdingsService: HoldingsService, config: ConfigService) => {
+        const isProd = config.get<string>('NODE_ENV') === 'production';
+        return {
+          // In dev the schema is written to disk so you can read it; in production it stays in memory.
+          autoSchemaFile: isProd ? true : join(process.cwd(), 'schema.gql'),
+          sortSchema: true,
+          playground: false,
+          graphiql: !isProd, // in-browser query editor at http://localhost:4000/graphql (dev only)
+          introspection: !isProd,
+          validationRules: [depthLimit(8)], // reject absurdly nested queries before execution
+          includeStacktraceInErrorResponses: false,
+          formatError: formatGraphQLError,
+          // A fresh context per request: new DataLoaders, so batching/caching never leaks between users.
+          context: ({ req, res }: { req: GqlContext['req']; res: GqlContext['res'] }): GqlContext => ({
+            req,
+            res,
+            loaders: { holdingsByClient: holdingsService.createLoader() },
+          }),
+        };
+      },
     }),
 
     ClientsModule,
     FoundersModule,
   ],
+  providers: [{ provide: APP_GUARD, useClass: GqlThrottlerGuard }],
 })
 export class AppModule {}
