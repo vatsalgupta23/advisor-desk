@@ -2,7 +2,9 @@
 
 import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
-import { gql, GraphQLRequestError } from '@/lib/graphql';
+import { gql, GraphQLRequestError, isUnauthenticated } from '@/lib/graphql';
+import { clearSessionCookie } from '@/lib/session';
+import { EXPIRED_SIGN_IN } from '@/lib/auth';
 import { ADD_HOLDING, CREATE_CLIENT, REMOVE_HOLDING, UPSERT_FOUNDER } from '@/lib/queries';
 
 /**
@@ -18,6 +20,21 @@ export interface FormState {
 const errorMessage = (err: unknown) =>
   err instanceof GraphQLRequestError ? err.message : 'Something went wrong. Please try again.';
 
+/**
+ * The session expired or was revoked mid-visit: drop the cookie (actions may set cookies) and send
+ * the advisor to sign in again. Any other error is returned to the caller.
+ */
+async function signOutIfUnauthenticated(err: unknown): Promise<void> {
+  if (!isUnauthenticated(err)) return;
+  await clearSessionCookie();
+  redirect(EXPIRED_SIGN_IN);
+}
+
+const failed = async (err: unknown): Promise<FormState> => {
+  await signOutIfUnauthenticated(err);
+  return { error: errorMessage(err) };
+};
+
 export async function addHolding(_prev: FormState, form: FormData): Promise<FormState> {
   const clientId = String(form.get('clientId'));
   try {
@@ -30,14 +47,19 @@ export async function addHolding(_prev: FormState, form: FormData): Promise<Form
       },
     });
   } catch (err) {
-    return { error: errorMessage(err) };
+    return failed(err);
   }
   revalidatePath('/', 'layout'); // refreshes the client rail totals too
   return { ok: true };
 }
 
 export async function removeHolding(form: FormData): Promise<void> {
-  await gql(REMOVE_HOLDING, { id: String(form.get('holdingId')) });
+  try {
+    await gql(REMOVE_HOLDING, { id: String(form.get('holdingId')) });
+  } catch (err) {
+    await signOutIfUnauthenticated(err);
+    throw err;
+  }
   revalidatePath('/', 'layout');
 }
 
@@ -53,7 +75,7 @@ export async function createClient(_prev: FormState, form: FormData): Promise<Fo
     });
     id = data.createClient.id;
   } catch (err) {
-    return { error: errorMessage(err) };
+    return failed(err);
   }
   revalidatePath('/', 'layout');
   redirect(`/clients/${id}`); // redirect must be outside try/catch (it works by throwing)
@@ -76,7 +98,7 @@ export async function saveFounderProfile(_prev: FormState, form: FormData): Prom
       },
     });
   } catch (err) {
-    return { error: errorMessage(err) };
+    return failed(err);
   }
   revalidatePath('/', 'layout');
   return { ok: true };

@@ -1,6 +1,8 @@
 import { NewClientForm } from '@/components/NewClientForm';
+import { requireAdvisor } from '@/lib/auth';
 
-export default function NewClientPage() {
+export default async function NewClientPage() {
+  await requireAdvisor();
   return (
     <>
       <header className="page-head">

@@ -135,3 +135,53 @@ export const UPSERT_FOUNDER = /* GraphQL */ `
     upsertFounderProfile(input: $input) { id }
   }
 `;
+
+/* ---------- Advisor accounts ---------- */
+
+export interface Advisor {
+  id: string;
+  email: string;
+  name: string;
+}
+
+export interface AuthPayload {
+  token: string;
+  advisor: Advisor;
+  expiresAt: string;
+}
+
+export const ME = /* GraphQL */ `
+  query Me {
+    me { id email name }
+  }
+`;
+
+export const AUTH_CONFIG = /* GraphQL */ `
+  query AuthConfig {
+    authConfig { demoEnabled }
+  }
+`;
+
+export const SIGN_UP = /* GraphQL */ `
+  mutation SignUp($input: SignUpInput!) {
+    signUp(input: $input) { token expiresAt advisor { id email name } }
+  }
+`;
+
+export const SIGN_IN = /* GraphQL */ `
+  mutation SignIn($input: SignInInput!) {
+    signIn(input: $input) { token expiresAt advisor { id email name } }
+  }
+`;
+
+export const DEMO_SIGN_IN = /* GraphQL */ `
+  mutation DemoSignIn {
+    demoSignIn { token expiresAt advisor { id email name } }
+  }
+`;
+
+export const SIGN_OUT = /* GraphQL */ `
+  mutation SignOut {
+    signOut
+  }
+`;

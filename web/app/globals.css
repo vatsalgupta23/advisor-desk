@@ -213,3 +213,28 @@ legend { font-size: var(--step--1); font-weight: 500; color: var(--ink-soft); ma
 @media (prefers-reduced-motion: reduce) {
   * { scroll-behavior: auto !important; transition: none !important; }
 }
+
+/* ---------- Account: rail footer, sign-in and sign-up ---------- */
+
+.rail-account { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; padding: 0 0.75rem 0.75rem; }
+.rail-advisor { font-size: var(--step--1); color: #dfe5ee; font-weight: 500; overflow-wrap: anywhere; }
+.rail-account form { margin: 0; flex-shrink: 0; }
+.button-small { font-size: var(--step--1); padding: 0.25rem 0.625rem; }
+
+.auth-shell { min-height: 100vh; display: grid; place-items: center; padding: 2rem 1rem; }
+.auth-card {
+  width: 100%; max-width: 26rem; background: var(--surface); border: 1px solid var(--rule);
+  border-radius: 8px; padding: 2rem;
+}
+.auth-brand { font-weight: 700; color: var(--teal); margin: 0 0 1rem; }
+.auth-card .notice { margin: 0 0 1rem; }
+.auth-form { display: flex; flex-direction: column; gap: 1rem; margin-top: 1rem; }
+.auth-form .button { align-self: stretch; }
+.auth-form .form-error { margin: 0; }
+.field-hint { font-weight: 400; color: var(--ink-soft); }
+.auth-switch { margin: 1.25rem 0 0; font-size: var(--step--1); color: var(--ink-soft); }
+
+.demo { margin-top: 1.5rem; padding-top: 1.25rem; border-top: 1px solid var(--rule); }
+.demo-copy { margin: 0 0 0.75rem; font-size: var(--step--1); color: var(--ink-soft); }
+.button-secondary { background: var(--teal-wash); color: var(--teal); }
+.button-secondary:hover { background: #cfe5e5; }
