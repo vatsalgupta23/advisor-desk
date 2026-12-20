@@ -73,7 +73,7 @@ npm run dev
 
 Open http://localhost:3000. You'll land on the sign-in page.
 
-**Accounts and the demo.** Click **Create an account** to sign up with a name, email and a password of 12 to 128 characters. Each advisor sees only their own clients. `npm run seed` creates (or refreshes) only the demo advisor `demo@advisor-desk.app` and its 4 sample clients; it doesn't touch other accounts. The demo account has no password. To show the one-click **Try the demo** button, set `DEMO_MODE=true` in `api/.env` and restart the API. To put the demo back to its original data, run `npm run demo:reset` (from `api/`). It does the same as the seed. In production it refuses to run unless `DEMO_MODE=true`.
+**Accounts and the demo.** Click **Create an account** to sign up with a name, email and a password of 12 to 128 characters. Each advisor sees only their own clients. `npm run seed` creates (or refreshes) only the demo advisor `demo@advisor-desk.app` and its 4 sample clients; it doesn't touch other accounts. The demo account has no password, and nobody can sign up with its email. After 10 sign-in attempts for one email within 15 minutes, that email is locked out of sign-in for the rest of the 15 minutes (a successful sign-in resets the count). To show the one-click **Try the demo** button, set `DEMO_MODE=true` in `api/.env` and restart the API. To put the demo back to its original data, run `npm run demo:reset` (from `api/`). It does the same as the seed. In production it refuses to run unless `DEMO_MODE=true`.
 
 If your local database already had clients before accounts existed, the migration moves them to a placeholder account (`legacy@advisor-desk.local`) that can't sign in. If you want a clean start, reset the local database with `docker compose down -v && docker compose up -d`, then run the migrations again. That deletes all local data.
 
@@ -187,7 +187,9 @@ Web (`web/.env.local`, see `web/.env.example`):
 - Serve the web app over **HTTPS**. Session cookies are `Secure` in production, so a plain-HTTP deploy on a non-localhost host can't sign in.
 - Recommended setup: put the web app behind a proxy or platform you control and set `TRUST_PROXY_HEADERS=true`. The web app then reads the visitor IP (the rightmost `X-Forwarded-For` entry, or `X-Real-IP` when that header is absent) and passes it to the API. Keep the API on a private network, reachable only from the web app, and set `TRUST_PROXY=true` there.
 - **The API must not be publicly reachable when `TRUST_PROXY=true`.** Anyone who can call it directly could forge `X-Forwarded-For` and dodge the rate limits.
-- Without `TRUST_PROXY_HEADERS`, every visitor shares one rate-limit bucket, and production logs a warning.
+- Without `TRUST_PROXY_HEADERS`, every visitor shares one rate-limit bucket for sign-in, sign-up and demo sign-in, and production logs a warning. Signed-in requests are limited per advisor either way.
+- Rate limits per IP and per advisor are kept in memory by each API instance, so running several instances multiplies them. The per-account sign-in limit is stored in Postgres and shared.
+- Run `npm run migration:run`, `npm run seed` and `npm run demo:reset` (from `api/`) with the same environment as the API: `NODE_ENV=production`, `DATABASE_URL`, `SESSION_SECRET` and the rest. They validate the configuration the same way and refuse to start without it.
 - Demo: run `npm run seed` first (in production it needs `ALLOW_SEED_IN_PRODUCTION=true`), then turn on `DEMO_MODE=true`. Schedule `npm run demo:reset` (for example hourly) with your platform's cron.
 
 ## Security
