@@ -43,7 +43,9 @@ export class AuthGuard implements CanActivate {
       target.advisor = session.advisor;
       target.sessionId = session.id;
       // Also on the express request, so the rate limiter can track signed-in advisors individually.
-      if (req) req.advisorId = session.advisor.id;
+      // Not for @Public() operations: sign-in/sign-up/demo stay per client IP even with a token,
+      // otherwise each new sign-up's token would open a fresh rate-limit bucket.
+      if (req && !isPublic) req.advisorId = session.advisor.id;
       return true;
     }
     if (isPublic) return true;

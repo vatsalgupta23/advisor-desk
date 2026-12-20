@@ -182,6 +182,22 @@ describe('auth rate limit behind a trusted proxy (e2e)', () => {
     expect(code(await attempt('203.0.113.8'))).toBe('UNAUTHENTICATED');
   });
 
+  it('signUp carrying a valid token is still limited per IP, not per advisor', async () => {
+    const ip = { 'X-Forwarded-For': '203.0.113.20' };
+    const up = (i: number, token: string) =>
+      gql(SIGN_UP, { input: { email: `chain${i}@example.com`, name: 'Chain', password: PASSWORD } }, token, ip);
+    // The first token comes from another IP; each later call carries the token the previous one returned.
+    let token = (await gql(SIGN_UP, { input: { email: 'chain0@example.com', name: 'Chain', password: PASSWORD } }, undefined, {
+      'X-Forwarded-For': '203.0.113.21',
+    })).data.signUp.token as string;
+    for (let i = 1; i <= 3; i++) {
+      const r = await up(i, token);
+      expect(r.errors).toBeUndefined();
+      token = r.data.signUp.token;
+    }
+    expect(code(await up(4, token))).toBe('TOO_MANY_REQUESTS');
+  });
+
   it('aliasing signIn many times in one request gives no extra guesses', async () => {
     const ip = { 'X-Forwarded-For': '203.0.113.9' };
     const fields = Array.from(
