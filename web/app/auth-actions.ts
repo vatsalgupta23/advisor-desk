@@ -53,8 +53,9 @@ async function startSession(payload: AuthPayload): Promise<void> {
 }
 
 export async function signIn(_prev: AuthFormState, form: FormData): Promise<AuthFormState> {
-  const email = field(form, 'email').trim().slice(0, 254);
+  const email = field(form, 'email').trim();
   const password = field(form, 'password');
+  if (email.length > 254) return { error: 'Enter a valid email address (at most 254 characters).' };
   if (!email || !password || password.length > 128) {
     return { error: 'Email or password is incorrect.', email };
   }

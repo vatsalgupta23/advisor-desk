@@ -18,7 +18,9 @@ export default async function OverviewPage() {
       <div className="empty">
         <h1>The API isn&apos;t responding</h1>
         <p>{(err as Error).message}</p>
-        <p>Start it with <code>npm run dev</code> in the <code>api</code> folder, then reload this page.</p>
+        {process.env.NODE_ENV !== 'production' && (
+          <p>Start it with <code>npm run dev</code> in the <code>api</code> folder, then reload this page.</p>
+        )}
       </div>
     );
   }

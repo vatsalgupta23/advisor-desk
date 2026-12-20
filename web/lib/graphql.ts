@@ -2,6 +2,7 @@ import 'server-only';
 import { headers } from 'next/headers';
 import { unstable_rethrow } from 'next/navigation';
 import { getSessionCookie } from './session';
+import { clientIp } from './client-ip';
 
 /**
  * Tiny GraphQL client. Runs only on the server (Server Components and Server Actions),
@@ -11,13 +12,13 @@ import { getSessionCookie } from './session';
  * Every call forwards two things from the incoming browser request:
  * - the session cookie, as `Authorization: Bearer <cookie value>` (unless `auth: false`);
  * - the visitor's IP, as a single-entry `X-Forwarded-For`, so the API's per-IP rate limits
- *   count visitors rather than this server. See `clientIp` for where the IP comes from.
+ *   count visitors rather than this server. Only behind a trusted proxy; see `lib/client-ip.ts`.
  */
 const API_URL = process.env.API_URL ?? 'http://localhost:4000/graphql';
 
 /**
- * Set TRUST_PROXY_HEADERS=true only when this web app itself runs behind a proxy or load balancer
- * that overwrites X-Forwarded-For with the real client IP. Otherwise a visitor could pick their own.
+ * Set TRUST_PROXY_HEADERS=true only when this web app runs behind a proxy or load balancer you control
+ * that appends the client IP to X-Forwarded-For. Otherwise a visitor could pick their own IP.
  */
 const TRUST_PROXY_HEADERS = process.env.TRUST_PROXY_HEADERS === 'true';
 
@@ -32,27 +33,23 @@ export interface GqlOptions {
   auth?: boolean;
 }
 
-const IP_CHARS = /^[0-9A-Fa-f:.]{2,45}$/;
+let warnedSharedRateLimit = false;
 
-function validIp(value: string | null | undefined): string | undefined {
-  const ip = value?.trim();
-  return ip && IP_CHARS.test(ip) && (ip.includes('.') || ip.includes(':')) ? ip : undefined;
-}
-
-function clientIp(h: Headers): string | undefined {
-  if (TRUST_PROXY_HEADERS) {
-    const leftmost = h.get('x-forwarded-for')?.split(',')[0];
-    const ip = validIp(leftmost);
-    if (ip) return ip;
-  }
-  return validIp(h.get('x-real-ip'));
+/** Production without TRUST_PROXY_HEADERS: say once per process that rate limits aren't per visitor. */
+function warnIfNoClientIp(): void {
+  if (TRUST_PROXY_HEADERS || warnedSharedRateLimit || process.env.NODE_ENV !== 'production') return;
+  warnedSharedRateLimit = true;
+  console.warn(
+    'TRUST_PROXY_HEADERS is not set: no visitor IP is sent to the API, so its rate limits are shared ' +
+      'across all visitors. Set TRUST_PROXY_HEADERS=true when this app runs behind a proxy you control.',
+  );
 }
 
 /** Reads the cookie and client IP of the current request. Outside a request scope: nothing (fail closed). */
 async function requestContext(withAuth: boolean): Promise<{ token?: string; ip?: string }> {
   try {
     const [token, h] = await Promise.all([withAuth ? getSessionCookie() : undefined, headers()]);
-    return { token, ip: clientIp(h) };
+    return { token, ip: clientIp(h, TRUST_PROXY_HEADERS) };
   } catch (err) {
     unstable_rethrow(err); // let Next.js's own control-flow errors through
     return {};
@@ -60,6 +57,7 @@ async function requestContext(withAuth: boolean): Promise<{ token?: string; ip?:
 }
 
 export async function gql<T>(query: string, variables?: Record<string, unknown>, options: GqlOptions = {}): Promise<T> {
+  warnIfNoClientIp();
   const { token, ip } = await requestContext(options.auth !== false);
   const reqHeaders: Record<string, string> = { 'content-type': 'application/json' };
   if (token) reqHeaders.authorization = `Bearer ${token}`;
@@ -74,7 +72,12 @@ export async function gql<T>(query: string, variables?: Record<string, unknown>,
       cache: 'no-store', // portfolio data must always be fresh
     });
   } catch {
-    throw new GraphQLRequestError(`Can't reach the API at ${API_URL}. Is it running?`, 'API_UNREACHABLE');
+    // The API's address is internal: only spell it out in development.
+    const message =
+      process.env.NODE_ENV === 'production'
+        ? "Can't reach the server right now."
+        : `Can't reach the API at ${API_URL}. Is it running?`;
+    throw new GraphQLRequestError(message, 'API_UNREACHABLE');
   }
 
   let body: { data?: T; errors?: { message: string; extensions?: { code?: string } }[] };
