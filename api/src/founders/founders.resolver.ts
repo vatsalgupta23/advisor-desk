@@ -5,8 +5,8 @@ import { FounderMetrics, UpsertFounderProfileInput } from './founder.models';
 import { FoundersService } from './founders.service';
 import { calculateFounder } from './founder.calc';
 import { PortfolioService } from '../portfolio/portfolio.service';
-import { ClientsService } from '../clients/clients.service';
-import { ClientType } from '../clients/client.entity';
+import { CurrentAdvisor } from '../auth/current-advisor.decorator';
+import type { Advisor } from '../auth/advisor.entity';
 import { ParseIsoDatePipe } from '../common/parse-iso-date.pipe';
 import type { GqlContext } from '../graphql-context';
 
@@ -14,7 +14,6 @@ import type { GqlContext } from '../graphql-context';
 export class FoundersResolver {
   constructor(
     private readonly foundersService: FoundersService,
-    private readonly clientsService: ClientsService,
     private readonly portfolioService: PortfolioService,
   ) {}
 
@@ -37,9 +36,10 @@ export class FoundersResolver {
 
   @Throttle({ default: { limit: 60, ttl: 60_000 } })
   @Mutation(() => FounderProfile)
-  async upsertFounderProfile(@Args('input') input: UpsertFounderProfileInput): Promise<FounderProfile> {
-    const client = await this.clientsService.findOne(input.clientId); // throws if the client doesn't exist
-    if (client.type !== ClientType.FOUNDER) await this.clientsService.setType(client.id, ClientType.FOUNDER);
-    return this.foundersService.upsert(input);
+  upsertFounderProfile(
+    @CurrentAdvisor() advisor: Advisor,
+    @Args('input') input: UpsertFounderProfileInput,
+  ): Promise<FounderProfile> {
+    return this.foundersService.upsert(advisor.id, input);
   }
 }

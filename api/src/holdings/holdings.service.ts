@@ -1,13 +1,17 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import DataLoader from 'dataloader';
-import { In, Repository } from 'typeorm';
+import { DataSource, In, Repository } from 'typeorm';
 import { Holding } from './holding.entity';
 import { AddHoldingInput } from './dto/add-holding.input';
+import { lockOwnedClient } from '../clients/clients.service';
 
 @Injectable()
 export class HoldingsService {
-  constructor(@InjectRepository(Holding) private readonly repo: Repository<Holding>) {}
+  constructor(
+    @InjectRepository(Holding) private readonly repo: Repository<Holding>,
+    private readonly dataSource: DataSource,
+  ) {}
 
   /**
    * The N+1 fix. Without this, a query for 20 clients and their portfolios runs
@@ -24,24 +28,36 @@ export class HoldingsService {
     });
   }
 
-  /** Adds shares. If the client already owns the ticker, merges into one position at a weighted-average cost. */
-  async add(input: AddHoldingInput): Promise<Holding> {
+  /**
+   * Adds shares. If the client already owns the ticker, merges into one position at a weighted-average cost.
+   * Ownership check and write share one transaction; the client row is locked first so two concurrent
+   * adds for the same client run one after the other and the merge never loses an update.
+   */
+  async add(advisorId: string, input: AddHoldingInput): Promise<Holding> {
     const ticker = input.ticker.toUpperCase();
-    const existing = await this.repo.findOne({ where: { clientId: input.clientId, ticker } });
+    return this.dataSource.transaction(async (manager) => {
+      await lockOwnedClient(manager, advisorId, input.clientId);
+      const repo = manager.getRepository(Holding);
+      const existing = await repo.findOne({ where: { clientId: input.clientId, ticker } });
 
-    if (existing) {
-      const totalShares = existing.shares + input.shares;
-      existing.costBasisPerShare =
-        (existing.shares * existing.costBasisPerShare + input.shares * input.costBasisPerShare) / totalShares;
-      existing.shares = totalShares;
-      return this.repo.save(existing);
-    }
-    return this.repo.save(this.repo.create({ ...input, ticker }));
+      if (existing) {
+        const totalShares = existing.shares + input.shares;
+        existing.costBasisPerShare =
+          (existing.shares * existing.costBasisPerShare + input.shares * input.costBasisPerShare) / totalShares;
+        existing.shares = totalShares;
+        return repo.save(existing);
+      }
+      return repo.save(repo.create({ ...input, ticker }));
+    });
   }
 
-  async remove(id: string): Promise<boolean> {
-    const result = await this.repo.delete(id);
-    if (!result.affected) throw new NotFoundException(`Holding ${id} not found`);
+  /** One DELETE that only matches a holding whose client belongs to the advisor. */
+  async remove(advisorId: string, id: string): Promise<boolean> {
+    const [, affected] = (await this.repo.query(
+      'DELETE FROM "holding" h USING "client" c WHERE h."id" = $1 AND h."clientId" = c."id" AND c."advisorId" = $2',
+      [id, advisorId],
+    )) as [unknown, number];
+    if (!affected) throw new NotFoundException(`Holding ${id} not found`);
     return true;
   }
 }

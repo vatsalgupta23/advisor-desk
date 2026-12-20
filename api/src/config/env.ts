@@ -6,10 +6,16 @@ export interface Env {
   FMP_API_KEY?: string;
   PRICE_CACHE_SECONDS: number;
   DB_LOGGING: boolean;
+  SESSION_SECRET: string;
+  DEMO_MODE: boolean;
+  TRUST_PROXY: boolean;
 }
 
 const NODE_ENVS = ['development', 'test', 'production'] as const;
 const DEV_DATABASE_URL = 'postgres://advisor:advisor@localhost:5433/advisor_desk';
+// Used ONLY when NODE_ENV is not production. Never rely on this for a deployed environment.
+export const DEV_ONLY_SESSION_SECRET = 'dev-only-session-secret-change-me-0000';
+const MIN_SESSION_SECRET_LENGTH = 32;
 
 function str(raw: Record<string, unknown>, key: string): string | undefined {
   const v = raw[key];
@@ -55,6 +61,25 @@ export function validateEnv(raw: Record<string, unknown>): Env {
     errors.push(`DB_LOGGING must be "true" or "false" (got "${dbLoggingRaw}")`);
   }
 
+  const bool = (key: string): boolean => {
+    const v = (str(raw, key) ?? 'false').toLowerCase();
+    if (v !== 'true' && v !== 'false') errors.push(`${key} must be "true" or "false" (got "${v}")`);
+    return v === 'true';
+  };
+  const demoMode = bool('DEMO_MODE');
+  const trustProxy = bool('TRUST_PROXY');
+
+  let sessionSecret = str(raw, 'SESSION_SECRET');
+  if (nodeEnv === 'production') {
+    if (!sessionSecret) errors.push('SESSION_SECRET is required in production');
+    else if (sessionSecret.length < MIN_SESSION_SECRET_LENGTH)
+      errors.push(`SESSION_SECRET must be at least ${MIN_SESSION_SECRET_LENGTH} characters in production`);
+    else if (sessionSecret === DEV_ONLY_SESSION_SECRET)
+      errors.push('SESSION_SECRET must not be the published dev-only value in production');
+  } else if (!sessionSecret) {
+    sessionSecret = DEV_ONLY_SESSION_SECRET;
+  }
+
   // Closed by default in production (no browser origins); open to the local web app elsewhere.
   const corsDefault = nodeEnv === 'production' ? '' : 'http://localhost:3000';
   const corsOrigins = (str(raw, 'CORS_ORIGINS') ?? corsDefault)
@@ -74,5 +99,8 @@ export function validateEnv(raw: Record<string, unknown>): Env {
     FMP_API_KEY: str(raw, 'FMP_API_KEY'),
     PRICE_CACHE_SECONDS: priceCache,
     DB_LOGGING: dbLoggingRaw === 'true',
+    SESSION_SECRET: sessionSecret as string,
+    DEMO_MODE: demoMode,
+    TRUST_PROXY: trustProxy,
   };
 }

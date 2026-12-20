@@ -4,6 +4,9 @@ import { DataSource } from 'typeorm';
 import { Client } from './clients/client.entity';
 import { Holding } from './holdings/holding.entity';
 import { FounderProfile } from './founders/founder-profile.entity';
+import { Advisor } from './auth/advisor.entity';
+import { Session } from './auth/session.entity';
+import { SignInAttempt } from './auth/sign-in-attempt.entity';
 import { validateEnv } from './config/env';
 
 config();
@@ -12,7 +15,7 @@ config();
 export const AppDataSource = new DataSource({
   type: 'postgres',
   url: validateEnv(process.env).DATABASE_URL,
-  entities: [Client, Holding, FounderProfile],
+  entities: [Client, Holding, FounderProfile, Advisor, Session, SignInAttempt],
   migrations: [__dirname + '/migrations/*.{ts,js}'],
   synchronize: false,
 });
