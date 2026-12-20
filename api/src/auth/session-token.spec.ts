@@ -1,6 +1,6 @@
 import { createSessionToken, readSessionToken } from './session-token';
 
-const SECRET = 'a-test-secret-that-is-long-enough-0000';
+const SECRET = 'a-test-secret-that-is-long-enough-0000'; // gitleaks:allow (test-only value)
 
 function flip(s: string, i: number): string {
   const c = s[i] === 'A' ? 'B' : 'A';
