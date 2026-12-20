@@ -18,6 +18,22 @@ Out of scope: findings that need a compromised machine or stolen credentials, de
 
 This is a personal project maintained on a best-effort basis. I'll acknowledge reports and work on fixes as quickly as I can. You will be credited in the fix unless you prefer not to be.
 
+## Authentication and access control
+
+- **Passwords** are hashed with scrypt (N=16384, r=8, p=1, 16-byte random salt) and compared in constant time. Length is 12 to 128 characters.
+- **Sessions** use a random 32-byte token. The database stores only its SHA-256 hash. The cookie carries the token plus an HMAC-SHA256 signature made with `SESSION_SECRET`, so forged or tampered cookies are rejected before any lookup.
+- **The cookie** is `HttpOnly`, `SameSite=Lax`, `Path=/`, and `Secure` in production (named `__Host-advisor_session` there). Sessions expire after 7 days. Signing out revokes the session on the server.
+- **Per-advisor scoping.** Every query and mutation is limited to the signed-in advisor's data. Asking for another advisor's client, holding or founder profile returns "not found".
+- **Bad credentials** get the same message for an unknown email and a wrong password.
+- **Rate limits** (per client IP, per minute): sign-in 5, sign-up 3, demo sign-in 10. Writes are limited too.
+- **The demo** account is an ordinary advisor with no usable password. Its sign-in only works when `DEMO_MODE=true`.
+- **Client IP.** Rate limits rely on the real visitor IP. The API reads `X-Forwarded-For` only when `TRUST_PROXY=true`, and the web app forwards a visitor IP only when `TRUST_PROXY_HEADERS=true`. `TRUST_PROXY=true` is safe only when the API is **not publicly reachable** (private network, behind the web app), because otherwise the header can be spoofed.
+- **Production** refuses to start without a `SESSION_SECRET` of at least 32 characters.
+
+### Not implemented yet
+
+Password reset, multi-factor authentication and email verification. Rate limits are per-IP only; there is no per-account lockout.
+
 ## Dependency overrides and known advisories
 
 The API's `package.json` uses npm `overrides` to force patched versions of two packages that `@nestjs/graphql` 13 pins exactly:
