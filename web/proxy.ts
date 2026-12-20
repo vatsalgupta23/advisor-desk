@@ -70,8 +70,11 @@ export function proxy(request: NextRequest) {
   return response;
 }
 
+// Not gated: Next's build assets and the metadata files crawlers and browsers fetch without a
+// session (favicon, robots.txt, sitemap.xml, and the generated icon / apple-icon routes).
+// There is no public/ folder, so no other static files need excluding.
 export const config = {
   matcher: [
-    '/((?!_next/static|_next/image|favicon.ico).*)',
+    '/((?!_next/static|_next/image|favicon\\.ico$|robots\\.txt$|sitemap\\.xml$|(?:apple-)?icon(?:\\.\\w+)?$).*)',
   ],
 };

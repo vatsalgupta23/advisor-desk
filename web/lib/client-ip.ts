@@ -8,11 +8,15 @@
  * back to X-Real-IP only when X-Forwarded-For is absent. With the flag off no IP is sent at all.
  */
 
-const IP_CHARS = /^[0-9A-Fa-f:.]{2,45}$/;
+import { isIP } from 'node:net';
 
+/** The longest textual IPv6 address (with an embedded IPv4 part) is 45 characters. */
+const MAX_IP_LENGTH = 45;
+
+/** A well-formed IPv4 or IPv6 address, trimmed; anything else gives undefined (no header is sent). */
 export function validIp(value: string | null | undefined): string | undefined {
   const ip = value?.trim();
-  return ip && IP_CHARS.test(ip) && (ip.includes('.') || ip.includes(':')) ? ip : undefined;
+  return ip && ip.length <= MAX_IP_LENGTH && isIP(ip) !== 0 ? ip : undefined;
 }
 
 export function clientIp(h: Pick<Headers, 'get'>, trustProxyHeaders: boolean): string | undefined {

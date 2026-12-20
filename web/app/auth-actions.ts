@@ -18,7 +18,7 @@ export interface AuthFormState extends FormState {
  * too so oversized input never leaves this server. Passwords are never echoed back or logged.
  */
 
-const TOO_MANY = 'Too many attempts. Wait a minute and try again.';
+const TOO_MANY = 'Too many attempts. Try again in a few minutes.';
 const GENERIC = 'Something went wrong. Please try again.';
 
 const field = (form: FormData, name: string): string => {
@@ -30,7 +30,8 @@ function authError(err: unknown, context: 'sign-in' | 'sign-up' | 'demo'): strin
   if (!(err instanceof GraphQLRequestError)) return GENERIC;
   switch (err.code) {
     case 'TOO_MANY_REQUESTS':
-      return TOO_MANY;
+      // Sign-in: the API says whether this account is locked (15 minutes) or the IP is rate limited.
+      return context === 'sign-in' && err.message ? err.message : TOO_MANY;
     case 'CONFLICT':
       return context === 'sign-up' ? 'An account with this email already exists.' : GENERIC;
     case 'UNAUTHENTICATED':
