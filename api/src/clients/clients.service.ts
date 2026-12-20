@@ -1,7 +1,7 @@
 import { ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { EntityManager, QueryFailedError, Repository } from 'typeorm';
-import { Client, ClientType } from './client.entity';
+import { Client } from './client.entity';
 import { CreateClientInput } from './dto/create-client.input';
 
 /**
@@ -44,10 +44,5 @@ export class ClientsService {
       }
       throw err;
     }
-  }
-
-  async setType(advisorId: string, id: string, type: ClientType): Promise<void> {
-    const result = await this.repo.update({ id, advisorId }, { type });
-    if (!result.affected) throw new NotFoundException(`Client ${id} not found`);
   }
 }
