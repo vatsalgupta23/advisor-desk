@@ -39,7 +39,7 @@ describe('auth (e2e)', () => {
     gql(SIGN_IN, { input: { email, password } }, undefined, freshIp());
 
   beforeAll(async () => {
-    ({ app, gql } = await createTestApp({ TRUST_PROXY: 'true' }));
+    ({ app, gql } = await createTestApp({ TRUST_PROXY: 'true', DEMO_MODE: 'false' }));
     db = app.get(DataSource);
   });
   afterAll(async () => app?.close());
@@ -154,7 +154,7 @@ describe('auth (e2e)', () => {
     expect((await gql(ME, undefined, b)).data.me.email).toBe('ada@example.com');
   });
 
-  it('demoSignIn is NOT_FOUND when DEMO_MODE is unset, and authConfig says so without a token', async () => {
+  it('demoSignIn is NOT_FOUND when DEMO_MODE is off, and authConfig says so without a token', async () => {
     expect(code(await gql(DEMO_SIGN_IN))).toBe('NOT_FOUND');
     const cfg = await gql(AUTH_CONFIG);
     expect(cfg.errors).toBeUndefined();
@@ -170,7 +170,7 @@ describe('auth (e2e)', () => {
 describe('auth rate limit behind a trusted proxy (e2e)', () => {
   let app: INestApplication;
   let gql: Gql;
-  beforeAll(async () => ({ app, gql } = await createTestApp({ TRUST_PROXY: 'true' })));
+  beforeAll(async () => ({ app, gql } = await createTestApp({ TRUST_PROXY: 'true', DEMO_MODE: 'false' })));
   afterAll(async () => app?.close());
   beforeEach(() => resetDatabase());
 
@@ -201,7 +201,7 @@ describe('auth rate limit behind a trusted proxy (e2e)', () => {
 describe('auth rate limit without TRUST_PROXY (e2e)', () => {
   let app: INestApplication;
   let gql: Gql;
-  beforeAll(async () => ({ app, gql } = await createTestApp({ TRUST_PROXY: 'false' })));
+  beforeAll(async () => ({ app, gql } = await createTestApp({ TRUST_PROXY: 'false', DEMO_MODE: 'false' })));
   afterAll(async () => app?.close());
   beforeEach(() => resetDatabase());
 
@@ -218,12 +218,102 @@ describe('auth rate limit without TRUST_PROXY (e2e)', () => {
 describe('auth with DEMO_MODE=true (e2e)', () => {
   let app: INestApplication;
   let gql: Gql;
-  beforeAll(async () => ({ app, gql } = await createTestApp({ DEMO_MODE: 'true' })));
+  beforeAll(async () => ({ app, gql } = await createTestApp({ TRUST_PROXY: 'false', DEMO_MODE: 'true' })));
   afterAll(async () => app?.close());
   beforeEach(() => resetDatabase());
 
   it('authConfig.demoEnabled is true', async () => {
     const cfg = await gql(AUTH_CONFIG);
     expect(cfg.data.authConfig.demoEnabled).toBe(true);
+  });
+});
+
+describe('per-account sign-in limit (e2e)', () => {
+  const LOCKED = 'Too many sign-in attempts for this account. Try again in 15 minutes.';
+  const WRONG = 'wrong password 123';
+  let app: INestApplication;
+  let gql: Gql;
+  let db: DataSource;
+
+  // Every call comes from its own client IP, so only the per-account limit can trip, never the per-IP one.
+  const signUp = (email: string) =>
+    gql(SIGN_UP, { input: { email, name: 'Ada Lovelace', password: PASSWORD } }, undefined, freshIp());
+  const signIn = (email: string, password = PASSWORD) =>
+    gql(SIGN_IN, { input: { email, password } }, undefined, freshIp());
+  const wrongTimes = async (email: string, n: number) => {
+    for (let i = 0; i < n; i++) expect(code(await signIn(email, WRONG))).toBe('UNAUTHENTICATED');
+  };
+  const sessionCount = async (): Promise<number> =>
+    ((await db.query('SELECT count(*)::int AS n FROM "session"')) as { n: number }[])[0].n;
+
+  beforeAll(async () => {
+    ({ app, gql } = await createTestApp({ TRUST_PROXY: 'true', DEMO_MODE: 'false' }));
+    db = app.get(DataSource);
+  });
+  afterAll(async () => app?.close());
+  beforeEach(() => resetDatabase());
+
+  it('after 10 wrong passwords even the right one is TOO_MANY_REQUESTS and creates no session', async () => {
+    await signUp('ada@example.com');
+    await wrongTimes('ada@example.com', 10);
+    const before = await sessionCount();
+    const r = await signIn('ada@example.com');
+    expect(code(r)).toBe('TOO_MANY_REQUESTS');
+    expect(r.errors?.[0].message).toBe(LOCKED);
+    expect(r.data).toBeNull();
+    expect(await sessionCount()).toBe(before);
+  });
+
+  it('an unknown email locks the same way, with the same code and message', async () => {
+    await signUp('ada@example.com');
+    await wrongTimes('ada@example.com', 10);
+    await wrongTimes('nobody@example.com', 10);
+    const known = await signIn('ada@example.com', WRONG);
+    const unknown = await signIn('nobody@example.com', WRONG);
+    expect(code(unknown)).toBe('TOO_MANY_REQUESTS');
+    expect(unknown.errors?.[0].message).toBe(LOCKED);
+    expect(unknown.errors).toEqual(known.errors);
+  });
+
+  it('a successful sign-in resets the count', async () => {
+    await signUp('ada@example.com');
+    await wrongTimes('ada@example.com', 9);
+    expect((await signIn('ada@example.com')).errors).toBeUndefined();
+    await wrongTimes('ada@example.com', 9);
+  });
+
+  it('the lock ends once the 15-minute window has passed', async () => {
+    await signUp('ada@example.com');
+    await wrongTimes('ada@example.com', 10);
+    expect(code(await signIn('ada@example.com'))).toBe('TOO_MANY_REQUESTS');
+    await db.query(`UPDATE sign_in_attempt SET "windowStart" = now() - interval '16 minutes'`);
+    const r = await signIn('ada@example.com');
+    expect(r.errors).toBeUndefined();
+    expect(r.data.signIn.advisor.email).toBe('ada@example.com');
+  });
+
+  it('locking one account does not affect another', async () => {
+    await signUp('a@example.com');
+    await signUp('b@example.com');
+    await wrongTimes('a@example.com', 10);
+    expect(code(await signIn('a@example.com'))).toBe('TOO_MANY_REQUESTS');
+    expect((await signIn('b@example.com')).errors).toBeUndefined();
+  });
+
+  it('20 parallel wrong attempts get at most 10 password checks', async () => {
+    await signUp('ada@example.com');
+    const results = await Promise.all(Array.from({ length: 20 }, () => signIn('ada@example.com', WRONG)));
+    const codes = results.map(code);
+    const unauthenticated = codes.filter((c) => c === 'UNAUTHENTICATED').length;
+    expect(unauthenticated).toBeLessThanOrEqual(10);
+    expect(codes.filter((c) => c === 'TOO_MANY_REQUESTS')).toHaveLength(20 - unauthenticated);
+  });
+
+  it('stores an HMAC of the email, never the email itself', async () => {
+    await signIn('Ada@Example.com', WRONG);
+    const rows: { emailKey: string }[] = await db.query('SELECT "emailKey" FROM sign_in_attempt');
+    expect(rows).toHaveLength(1);
+    expect(rows[0].emailKey).toMatch(/^[0-9a-f]{64}$/);
+    expect(rows[0].emailKey).not.toContain('ada');
   });
 });

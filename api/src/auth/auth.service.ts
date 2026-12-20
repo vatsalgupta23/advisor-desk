@@ -1,7 +1,7 @@
-import { ConflictException, Injectable, NotFoundException, UnauthorizedException } from '@nestjs/common';
+import { ConflictException, HttpException, HttpStatus, Injectable, NotFoundException, UnauthorizedException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { InjectRepository } from '@nestjs/typeorm';
-import { LessThan, QueryFailedError, Repository } from 'typeorm';
+import { IsNull, LessThan, QueryFailedError, Repository } from 'typeorm';
 import { Advisor } from './advisor.entity';
 import { Session } from './session.entity';
 import { AuthPayload } from './auth.models';
@@ -9,10 +9,16 @@ import { SignInInput } from './dto/sign-in.input';
 import { SignUpInput } from './dto/sign-up.input';
 import { hashPassword, verifyPassword } from './password';
 import { createSessionToken, readSessionToken } from './session-token';
+import { SignInLimiter } from './sign-in-limiter';
 
 export const SESSION_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 export const DEMO_ADVISOR_EMAIL = 'demo@advisor-desk.app';
+/** Owner of the clients that existed before accounts (created by the AdvisorAccounts migration). */
+export const LEGACY_ADVISOR_EMAIL = 'legacy@advisor-desk.local';
+/** Emails nobody can sign up with, even before the account behind them exists. */
+const RESERVED_EMAILS: ReadonlySet<string> = new Set([DEMO_ADVISOR_EMAIL, LEGACY_ADVISOR_EMAIL]);
 export const BAD_CREDENTIALS_MESSAGE = 'Email or password is incorrect.';
+export const ACCOUNT_LOCKED_MESSAGE = 'Too many sign-in attempts for this account. Try again in 15 minutes.';
 /** A cookie value is ~87 characters; anything far longer is not worth parsing. */
 const MAX_TOKEN_LENGTH = 512;
 
@@ -29,6 +35,7 @@ export class AuthService {
   constructor(
     @InjectRepository(Advisor) private readonly advisors: Repository<Advisor>,
     @InjectRepository(Session) private readonly sessions: Repository<Session>,
+    private readonly limiter: SignInLimiter,
     config: ConfigService,
   ) {
     this.secret = config.getOrThrow<string>('SESSION_SECRET');
@@ -37,7 +44,7 @@ export class AuthService {
 
   async signUp(input: SignUpInput): Promise<AuthPayload> {
     const email = normaliseEmail(input.email);
-    if (await this.advisors.existsBy({ email })) throw this.emailTaken();
+    if (RESERVED_EMAILS.has(email) || (await this.advisors.existsBy({ email }))) throw this.emailTaken();
     const passwordHash = await hashPassword(input.password);
     let advisor: Advisor;
     try {
@@ -51,17 +58,23 @@ export class AuthService {
   }
 
   async signIn(input: SignInInput): Promise<AuthPayload> {
-    const advisor = await this.advisors.findOneBy({ email: normaliseEmail(input.email) });
+    const email = normaliseEmail(input.email);
+    // Per-account limit first: a locked account gets no lookup and no password check, even with the
+    // right password. Unknown emails are counted too, so they behave exactly like real ones.
+    if (!(await this.limiter.reserve(email))) throw new HttpException(ACCOUNT_LOCKED_MESSAGE, HttpStatus.TOO_MANY_REQUESTS);
+    const advisor = await this.advisors.findOneBy({ email });
     // Always run scrypt (a dummy hash for unknown emails or password-less accounts) so the
     // response time does not reveal which emails have accounts.
     const ok = await verifyPassword(input.password, advisor?.passwordHash ?? null);
     if (!advisor || !ok) throw new UnauthorizedException(BAD_CREDENTIALS_MESSAGE);
+    await this.limiter.clear(email);
     return this.startSession(advisor);
   }
 
   async demoSignIn(): Promise<AuthPayload> {
     if (!this.demoEnabled) throw new NotFoundException('Not found.');
-    const advisor = await this.advisors.findOneBy({ email: DEMO_ADVISOR_EMAIL });
+    // Only a password-less demo advisor: if a password ever landed on it, it is no longer a demo.
+    const advisor = await this.advisors.findOneBy({ email: DEMO_ADVISOR_EMAIL, passwordHash: IsNull() });
     if (!advisor) throw new NotFoundException('Not found.');
     return this.startSession(advisor);
   }

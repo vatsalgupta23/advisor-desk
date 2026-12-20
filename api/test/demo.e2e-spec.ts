@@ -81,6 +81,37 @@ describe('demo account (e2e)', () => {
     expect(code(r)).toBe('CONFLICT');
   });
 
+  it('signUp with the demo or legacy email is CONFLICT even before either account exists', async () => {
+    for (const email of [DEMO_ADVISOR_EMAIL, 'legacy@advisor-desk.local', ' Demo@Advisor-Desk.app ']) {
+      const r = await gql(SIGN_UP, { input: { email, name: 'Xy', password: 'correct horse battery' } }, undefined, ip());
+      expect(code(r)).toBe('CONFLICT');
+      expect(r.errors?.[0].message).toBe('An account with this email already exists.');
+    }
+    const [{ a }] = await ds.query(`SELECT count(*)::int AS a FROM "advisor"`);
+    expect(a).toBe(0);
+  });
+
+  it('demoSignIn is NOT_FOUND if the demo advisor has a password', async () => {
+    await seed();
+    await ds.query(`UPDATE "advisor" SET "passwordHash" = 'x' WHERE email = $1`, [DEMO_ADVISOR_EMAIL]);
+    expect(code(await gql(DEMO_SIGN_IN, undefined, undefined, ip()))).toBe('NOT_FOUND');
+  });
+
+  it('seedDemoData opens its own transaction when given a plain manager, and stays idempotent', async () => {
+    await seedDemoData(ds.manager);
+    const advisor = await seedDemoData(ds.manager);
+    const [{ c }] = await ds.query(`SELECT count(*)::int AS c FROM "client" WHERE "advisorId" = $1`, [advisor.id]);
+    const [{ h }] = await ds.query(
+      `SELECT count(*)::int AS h FROM "holding" h JOIN "client" c ON c.id = h."clientId" WHERE c."advisorId" = $1`,
+      [advisor.id],
+    );
+    const [{ f }] = await ds.query(
+      `SELECT count(*)::int AS f FROM "founder_profile" f JOIN "client" c ON c.id = f."clientId" WHERE c."advisorId" = $1`,
+      [advisor.id],
+    );
+    expect({ c, h, f }).toEqual({ c: 4, h: 10, f: 2 });
+  });
+
   it('seedDemoData resets a password hash that landed on the demo advisor', async () => {
     await seed();
     await ds.query(`UPDATE "advisor" SET "passwordHash" = 'x' WHERE email = $1`, [DEMO_ADVISOR_EMAIL]);
