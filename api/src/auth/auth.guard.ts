@@ -5,6 +5,7 @@ import type { Request } from 'express';
 import type { GqlContext } from '../graphql-context';
 import { AuthService } from './auth.service';
 import { IS_PUBLIC_KEY } from './public.decorator';
+import './request-advisor';
 
 const BEARER = /^Bearer ([^\s]+)$/;
 
@@ -41,6 +42,8 @@ export class AuthGuard implements CanActivate {
     if (session) {
       target.advisor = session.advisor;
       target.sessionId = session.id;
+      // Also on the express request, so the rate limiter can track signed-in advisors individually.
+      if (req) req.advisorId = session.advisor.id;
       return true;
     }
     if (isPublic) return true;

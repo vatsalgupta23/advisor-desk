@@ -139,3 +139,28 @@ describe('per-advisor scoping (e2e)', () => {
     expect(dup.errors?.[0].message).toBe('A client with email same@example.com already exists');
   });
 });
+
+describe('write rate limit per advisor, not per shared IP (e2e)', () => {
+  let app: INestApplication;
+  let gql: Gql;
+
+  // TRUST_PROXY=false: every request has the same client IP, like advisors behind one office NAT.
+  beforeAll(async () => ({ app, gql } = await createTestApp({ TRUST_PROXY: 'false', DEMO_MODE: 'false' })));
+  afterAll(async () => app?.close());
+  beforeEach(() => resetDatabase());
+
+  it("advisor A using up the write limit does not block advisor B on the same IP", async () => {
+    const signUp = async (email: string): Promise<string> =>
+      (await gql(SIGN_UP, { input: { email, name: 'Test Advisor', password: PASSWORD } })).data.signUp.token;
+    const tokenA = await signUp('a@example.com');
+    const tokenB = await signUp('b@example.com');
+    const create = (token: string, i: number) =>
+      gql(CREATE_CLIENT, { input: { name: `Client ${i}`, email: `c${i}@example.com` } }, token);
+
+    for (let i = 0; i < 60; i++) expect((await create(tokenA, i)).errors).toBeUndefined();
+    expect(code(await create(tokenA, 60))).toBe('TOO_MANY_REQUESTS');
+    const b = await create(tokenB, 0);
+    expect(b.errors).toBeUndefined();
+    expect(b.data.createClient.email).toBe('c0@example.com');
+  });
+});
