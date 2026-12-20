@@ -71,18 +71,22 @@ jobs:
           node dist/main.js > /tmp/api.log 2>&1 &
           pid=$!
           ok=0
+          token=""
           for i in $(seq 1 30); do
             if ! kill -0 "$pid" 2>/dev/null; then break; fi
-            signup="$(curl -s --max-time 5 -X POST http://localhost:4000/graphql \
-              -H 'content-type: application/json' \
-              --data '{"query":"mutation { signUp(input: {name: \"CI Smoke\", email: \"ci-smoke@example.com\", password: \"ci-smoke-password-123\"}) { token } }"}' || true)"
-            token="$(echo "$signup" | sed -n 's/.*"token":"\([^"]*\)".*/\1/p')"
+            # Sign up only until it has worked once: a retry after success would hit CONFLICT.
+            if [ -z "$token" ]; then
+              signup="$(curl -s --max-time 5 -X POST http://localhost:4000/graphql \
+                -H 'content-type: application/json' \
+                --data '{"query":"mutation { signUp(input: {name: \"CI Smoke\", email: \"ci-smoke@example.com\", password: \"ci-smoke-password-123\"}) { token } }"}' || true)"
+              token="$(echo "$signup" | jq -r '.data.signUp.token // empty' 2>/dev/null || true)"
+            fi
             if [ -n "$token" ]; then
               resp="$(curl -s --max-time 5 -X POST http://localhost:4000/graphql \
                 -H 'content-type: application/json' \
                 -H "Authorization: Bearer $token" \
                 --data '{"query":"{ me { email } clients { id } }"}' || true)"
-              if echo "$resp" | grep -q '"data":{"me"'; then ok=1; break; fi
+              if echo "$resp" | jq -e '.data.me.email and (.errors|not)' > /dev/null 2>&1; then ok=1; break; fi
             fi
             sleep 1
           done
