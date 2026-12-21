@@ -1,10 +1,11 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import DataLoader from 'dataloader';
-import { DataSource, In, Repository } from 'typeorm';
+import { DataSource, EntityManager, In, Repository } from 'typeorm';
 import { Holding } from './holding.entity';
 import { AddHoldingInput } from './dto/add-holding.input';
 import { UpdateHoldingInput } from './dto/update-holding.input';
+import { mergeLots, mergedLimitError } from './holding-limits';
 import { lockOwnedClient } from '../clients/clients.service';
 
 @Injectable()
@@ -23,7 +24,9 @@ export class HoldingsService {
    */
   createLoader(): DataLoader<string, Holding[]> {
     return new DataLoader(async (clientIds: readonly string[]) => {
-      const rows = await this.repo.find({ where: { clientId: In([...clientIds]) } });
+      const rows = await this.repo.find({
+        where: { clientId: In([...clientIds]) },
+      });
       // DataLoader requires results in the same order as the keys.
       return clientIds.map((id) => rows.filter((h) => h.clientId === id));
     });
@@ -39,17 +42,61 @@ export class HoldingsService {
     return this.dataSource.transaction(async (manager) => {
       await lockOwnedClient(manager, advisorId, input.clientId);
       const repo = manager.getRepository(Holding);
-      const existing = await repo.findOne({ where: { clientId: input.clientId, ticker } });
+      // Row lock: a concurrent update or remove of this holding finishes first, so the merge never
+      // overwrites it and a removed row is simply not found (no re-insert).
+      const existing = await repo.findOne({
+        where: { clientId: input.clientId, ticker },
+        lock: { mode: 'pessimistic_write' },
+      });
 
       if (existing) {
-        const totalShares = existing.shares + input.shares;
-        existing.costBasisPerShare =
-          (existing.shares * existing.costBasisPerShare + input.shares * input.costBasisPerShare) / totalShares;
-        existing.shares = totalShares;
+        const merged = mergeLots(existing, input);
+        const tooBig = mergedLimitError(ticker, merged);
+        if (tooBig) throw new BadRequestException(tooBig);
+        Object.assign(existing, merged);
         return repo.save(existing);
       }
       return repo.save(repo.create({ ...input, ticker }));
     });
+  }
+
+  /**
+   * Adds many lots for one client inside the caller's transaction (the caller has locked the client row).
+   * Same merge rule as `add`: a ticker the client already holds, or that repeats in `rows`, becomes one
+   * position at a weighted-average cost. Returns the number of rows applied.
+   */
+  async addMany(
+    manager: EntityManager,
+    clientId: string,
+    rows: { ticker: string; shares: number; costBasisPerShare: number }[],
+  ): Promise<number> {
+    const repo = manager.getRepository(Holding);
+    const byTicker = new Map<string, Holding>();
+    // Row locks on every holding of the client (see `add`): the merge below only UPDATEs rows it found.
+    for (const h of await repo.find({ where: { clientId }, lock: { mode: 'pessimistic_write' } })) byTicker.set(h.ticker, h);
+    const touched = new Set<Holding>();
+    for (const row of rows) {
+      const ticker = row.ticker.toUpperCase();
+      const held = byTicker.get(ticker);
+      if (held) {
+        const merged = mergeLots(held, row);
+        const tooBig = mergedLimitError(ticker, merged);
+        if (tooBig) throw new BadRequestException(tooBig);
+        Object.assign(held, merged);
+        touched.add(held);
+      } else {
+        const created = repo.create({
+          clientId,
+          ticker,
+          shares: row.shares,
+          costBasisPerShare: row.costBasisPerShare,
+        });
+        byTicker.set(ticker, created);
+        touched.add(created);
+      }
+    }
+    await repo.save([...touched]);
+    return rows.length;
   }
 
   /**

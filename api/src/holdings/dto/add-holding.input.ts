@@ -1,5 +1,6 @@
 import { Field, Float, ID, InputType } from '@nestjs/graphql';
 import { IsPositive, Max, IsUUID, Matches } from 'class-validator';
+import { MAX_COST_PER_SHARE, MAX_SHARES, TICKER_MESSAGE, TICKER_PATTERN } from '../holding-limits';
 
 /** Validated by the global ValidationPipe before the resolver runs. */
 @InputType()
@@ -9,16 +10,16 @@ export class AddHoldingInput {
   clientId: string;
 
   @Field()
-  @Matches(/^[A-Za-z.]{1,10}$/, { message: 'ticker must be 1-10 letters, e.g. AAPL or BRK.B' })
+  @Matches(TICKER_PATTERN, { message: TICKER_MESSAGE })
   ticker: string;
 
   @Field(() => Float)
   @IsPositive()
-  @Max(1e12)
+  @Max(MAX_SHARES)
   shares: number;
 
   @Field(() => Float)
   @IsPositive()
-  @Max(1e12)
+  @Max(MAX_COST_PER_SHARE)
   costBasisPerShare: number;
 }

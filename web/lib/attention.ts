@@ -1,7 +1,10 @@
+import { longDate } from './format';
 import type { AlertLevel, ClientListItem } from './queries';
 
 /** Rules for the "needs attention" list on the overview. */
 export const CONCENTRATION_LIMIT_PCT = 25; // one company above this share of a portfolio gets flagged
+
+export const DRIFT_LIMIT_PCT = 5; // points away from the target allocation before a client is flagged
 
 export interface AttentionItem {
   clientId: string;
@@ -25,6 +28,25 @@ export function attentionItems(clients: ClientListItem[]): AttentionItem[] {
         clientName: c.name,
         level: 'WARNING',
         message: `${stock.weightPct.toFixed(0)}% of the portfolio is in one company (${stock.ticker}).`,
+      });
+    }
+    if (c.rebalance && c.rebalance.maxDriftPct >= DRIFT_LIMIT_PCT) {
+      items.push({
+        clientId: c.id,
+        clientName: c.name,
+        level: 'WARNING',
+        message: `Portfolio is ${Math.round(c.rebalance.maxDriftPct)} points away from its target allocation.`,
+      });
+    }
+    const overdue = [...(c.overdueTasks ?? [])].sort((a, b) => a.dueDate.localeCompare(b.dueDate));
+    if (overdue.length > 0) {
+      const first = overdue[0];
+      const more = overdue.length > 1 ? ` (+${overdue.length - 1} more)` : '';
+      items.push({
+        clientId: c.id,
+        clientName: c.name,
+        level: 'WARNING',
+        message: `Follow-up overdue since ${longDate(first.dueDate)}: ${first.title}${more}`,
       });
     }
   }

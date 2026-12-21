@@ -27,6 +27,11 @@ const DEMO_PRICES: Record<string, number> = {
   VTI: 289.7, VXUS: 63.1, BND: 72.4, SPY: 578.2, JPM: 224.6, KO: 69.8,
 };
 
+/** The built-in demo price for a ticker. Unknown tickers get a stable made-up price derived from the letters. */
+export function demoPrice(ticker: string): number {
+  return DEMO_PRICES[ticker] ?? 20 + ([...ticker].reduce((s, c) => s + c.charCodeAt(0), 0) % 180);
+}
+
 @Injectable()
 export class PriceService {
   private readonly logger = new Logger(PriceService.name);
@@ -116,8 +121,6 @@ export class PriceService {
   }
 
   private demoQuote(ticker: string): Quote {
-    // Unknown tickers get a stable made-up price derived from the letters.
-    const price = DEMO_PRICES[ticker] ?? 20 + ([...ticker].reduce((s, c) => s + c.charCodeAt(0), 0) % 180);
-    return { ticker, price, source: PriceSource.DEMO, fetchedAt: new Date() };
+    return { ticker, price: demoPrice(ticker), source: PriceSource.DEMO, fetchedAt: new Date() };
   }
 }

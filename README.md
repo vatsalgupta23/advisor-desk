@@ -105,7 +105,45 @@ DATABASE_URL=postgres://advisor:advisor@localhost:5433/advisor_desk npm run test
 - **Client table.** On the overview, sort by any column, search by name (case and accents are ignored) and filter by individual or founder. The current view is kept in the URL, so you can reload or share it.
 - **Holdings.** Edit shares and price paid in place: Enter saves, Escape cancels. Remove shows an Undo for 8 seconds. Undo adds the holding back; if the same ticker was added again in the meantime, the two merge at an average cost.
 - **Founder "What if" panel.** Sliders for fair value per share, monthly burn and the as-of date. Vested value, still to vest, runway and wealth in the company update as you move them, with the change from today. It runs in the browser using a copy of the API's founder calculation (`web/lib/founder-calc.ts`); a unit test fails if the copy drifts from `api/src/founders/founder.calc.ts`. Nothing is saved.
+- **Value history.** Each client page charts the portfolio's market value over time, with cost basis as a dashed line. Points come from daily snapshots (see [Daily snapshots](#daily-snapshots)), so the chart starts after the first one. Days without a snapshot are left as gaps, not filled in.
+- **Target allocation and rebalancing.** Set a target mix per client: up to 50 tickers, each above 0 and at most 100 percent with at most 2 decimals, adding up to exactly 100. **Fill from current holdings** copies the current mix. The page then lists the buy and sell trades (in shares and dollars) that would bring the portfolio back to the target. This is arithmetic only: it ignores taxes, fees and which lots to sell, and it isn't advice. A ticker in the target that the client doesn't hold becomes a buy; a held ticker missing from the target is sold in full. Share counts are estimates when prices are demo or last-known values.
+- **Notes and follow-up tasks.** Add dated notes (1 to 2,000 characters) and tasks with a title (1 to 200 characters) and a due date. Due dates use UTC. A task is overdue the day after its due date, so one due today isn't overdue yet. Overdue open tasks appear in **Needs attention** on the overview; completed tasks don't.
+- **CSV import of holdings.** Choose a `.csv` file on the client page to see a row-by-row preview before anything is saved. See [CSV import](#csv-import).
 - **Feedback.** Saves and failures show a toast message, and buttons show a pending label while they work.
+
+### Daily snapshots
+
+The API stores one portfolio snapshot per client per UTC day (the `portfolio_snapshot` table). Two ways to take them:
+
+- **In-process scheduler (default).** A job inside the API runs at startup and then once an hour, and fills in today's snapshot for every client. A repeat run on the same day updates that day's row; it doesn't add another. Turn it off with `SNAPSHOT_SCHEDULER=false` (the API checks the value at startup and refuses anything other than `true` or `false`).
+- **External cron.** Set `SNAPSHOT_SCHEDULER=false` and run `npm run snapshot` from `api/` once a day. It needs a build first (`npm run build`), takes today's snapshot for every client, and exits non-zero on failure. `npm run snapshot:dev` does the same from the TypeScript source.
+
+Read the history in GraphQL with `valueHistory(days: 180)` on a client. `days` runs from 1 to 730 and defaults to 180; points come back oldest first.
+
+### CSV import
+
+The preview and import accept a header row with these columns, in any order and in any letter case:
+
+| Column | Accepted header names |
+| --- | --- |
+| Ticker | `ticker` |
+| Shares | `shares` |
+| Price paid per share | `cost_per_share`, `cost basis per share` or `costbasispershare` |
+
+Example:
+
+```csv
+ticker,shares,cost_per_share
+VTI,120,215.40
+BND,300,72.15
+BRK.B,15,310.00
+```
+
+- Limits: 100,000 characters, 500 holdings per import, and 100 KB for the file in the browser.
+- A UTF-8 byte order mark, CRLF line endings, quoted fields with commas and blank trailing lines are fine.
+- Every row is checked and shown in the preview with its own error. Nothing is written while any row has an error.
+- A ticker repeated in the file, or one the client already holds, is merged into one holding at the weighted average cost.
+- The import is all or nothing: a valid file adds every row in one database transaction.
 
 ## Try these in GraphiQL
 
@@ -164,6 +202,10 @@ api/src/
   portfolio/                 Pure portfolio math + its GraphQL output types
   pricing/                   FMP client: timeout, retry with backoff, cache, fallback
   founders/                  Founder profile, vesting/runway math, alerts
+  snapshots/                 Daily portfolio snapshots: service, hourly scheduler, `npm run snapshot` script
+  targets/                   Target allocation per client and the rebalancing math
+  notes/                     Client notes and follow-up tasks
+  imports/                   CSV parsing, row checks and the holdings import
   common/                    Money column transformer, GraphQL error formatting
   auth/                      Sign-up, sign-in, sessions, auth guard
   demo/                      Demo advisor, seed data, reset script
@@ -182,9 +224,25 @@ web/
   lib/holding-form.ts        Validation and Undo-toast copy for editing holdings (pure, tested)
   lib/what-if.ts             Slider ranges and what-if calculation on top of the founder math
   lib/proxy-decision.ts      Decides which routes need a signed-in session (pure, tested)
+  lib/value-chart.ts         Scale and path helpers for the value chart (pure, tested)
+  lib/target-form.ts         Target allocation checks and trade labels (pure, tested)
+  lib/task-form.ts           Note and task checks (pure, tested)
+  lib/import-file.ts         CSV file checks and import messages (pure, tested)
+  lib/attention.ts           Rules for the Needs attention list (pure, tested)
   components/toast/          Toast provider, queue logic and the action-result hook
   components/                Forms (client components) and display pieces
 ```
+
+### Database tables
+
+Migrations create these tables beyond the original advisor, client, holding and founder ones:
+
+| Table | Holds |
+| --- | --- |
+| `portfolio_snapshot` | One row per client per UTC day: market value and cost basis. |
+| `target_allocation` | One row per client and ticker with the target percent. |
+| `client_note` | Notes written on a client. |
+| `client_task` | Follow-up tasks with a due date and a done timestamp. |
 
 ## Configuration
 
@@ -195,6 +253,7 @@ API (`api/.env`, see `api/.env.example`):
 | `DATABASE_URL` | Postgres connection string. Required in production. |
 | `SESSION_SECRET` | Signs session cookies. Required in production, at least 32 characters. A fixed dev-only value is used outside production. |
 | `DEMO_MODE` | `true` enables the one-click demo sign-in. Default `false`. |
+| `SNAPSHOT_SCHEDULER` | `false` turns off the hourly in-process daily portfolio snapshot (dates are UTC). `npm run snapshot` in `api/` takes one snapshot and exits. Default `true`. |
 | `TRUST_PROXY` | `true` makes the API read the client IP from `X-Forwarded-For` for rate limiting. Default `false`. |
 | `CORS_ORIGINS` | Comma-separated browser origins allowed to call the API. |
 | `FMP_API_KEY` | Optional live prices. |

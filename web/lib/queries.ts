@@ -1,3 +1,4 @@
+import type { ValuePoint } from './value-chart';
 /**
  * Every query asks for exactly the fields its screen shows. That is the main
  * reason to use GraphQL: the client list never pays for position details,
@@ -23,6 +24,8 @@ export interface ClientListItem {
     largestStock: { ticker: string; weightPct: number } | null;
   };
   founderProfile: { metrics: { vestedValue: number; alerts: Alert[] } } | null;
+  rebalance: { maxDriftPct: number } | null;
+  overdueTasks: { title: string; dueDate: string }[];
 }
 
 export const CLIENT_LIST = /* GraphQL */ `
@@ -33,6 +36,8 @@ export const CLIENT_LIST = /* GraphQL */ `
       type
       portfolio { totalMarketValue unrealizedGainPct largestStock { ticker weightPct } }
       founderProfile { metrics { vestedValue alerts { level message } } }
+      rebalance { maxDriftPct }
+      overdueTasks { title dueDate }
     }
   }
 `;
@@ -88,10 +93,48 @@ export interface ClientDetail {
     positions: Position[];
   };
   founderProfile: FounderProfile | null;
+  valueHistory: ValuePoint[];
+  targetAllocation: { id: string; ticker: string; targetPct: number }[];
+  rebalance: RebalancePlan | null;
+  notes: ClientNote[];
+  tasks: ClientTask[];
+}
+
+export interface ClientNote {
+  id: string;
+  body: string;
+  createdAt: string;
+}
+
+export interface ClientTask {
+  id: string;
+  title: string;
+  dueDate: string;
+  doneAt: string | null;
+  createdAt: string;
+}
+
+export type TradeAction = 'BUY' | 'SELL' | 'HOLD';
+
+export interface RebalanceRow {
+  ticker: string;
+  currentPct: number;
+  targetPct: number;
+  driftPct: number;
+  tradeValue: number;
+  tradeShares: number;
+  action: TradeAction;
+}
+
+export interface RebalancePlan {
+  totalValue: number;
+  maxDriftPct: number;
+  hasUnreliablePrices: boolean;
+  rows: RebalanceRow[];
 }
 
 export const CLIENT_DETAIL = /* GraphQL */ `
-  query ClientDetail($id: ID!) {
+  query ClientDetail($id: ID!, $days: Int) {
     client(id: $id) {
       id
       name
@@ -101,6 +144,14 @@ export const CLIENT_DETAIL = /* GraphQL */ `
         totalMarketValue totalCostBasis unrealizedGain unrealizedGainPct largestPositionPct hasUnreliablePrices
         positions { holdingId ticker shares costBasisPerShare price priceSource marketValue unrealizedGain unrealizedGainPct weightPct }
       }
+      valueHistory(days: $days) { date marketValue costBasis }
+      targetAllocation { id ticker targetPct }
+      rebalance {
+        totalValue maxDriftPct hasUnreliablePrices
+        rows { ticker currentPct targetPct driftPct tradeValue tradeShares action }
+      }
+      notes(limit: 200) { id body createdAt }
+      tasks { id title dueDate doneAt createdAt }
       founderProfile {
         companyName totalShares fairValuePerShare vestingStartDate cliffMonths vestingMonths filed83b companyCash monthlyBurn
         metrics {
@@ -127,6 +178,57 @@ export const UPDATE_HOLDING = /* GraphQL */ `
 export const REMOVE_HOLDING = /* GraphQL */ `
   mutation RemoveHolding($id: ID!) {
     removeHolding(id: $id)
+  }
+`;
+
+export const SET_TARGET_ALLOCATION = /* GraphQL */ `
+  mutation SetTargetAllocation($input: SetTargetAllocationInput!) {
+    setTargetAllocation(input: $input) { id }
+  }
+`;
+
+export const ADD_NOTE = /* GraphQL */ `
+  mutation AddNote($clientId: ID!, $body: String!) {
+    addNote(clientId: $clientId, body: $body) { id }
+  }
+`;
+
+export const DELETE_NOTE = /* GraphQL */ `
+  mutation DeleteNote($id: ID!) {
+    deleteNote(id: $id)
+  }
+`;
+
+export const ADD_TASK = /* GraphQL */ `
+  mutation AddTask($input: AddTaskInput!) {
+    addTask(input: $input) { id }
+  }
+`;
+
+export const SET_TASK_DONE = /* GraphQL */ `
+  mutation SetTaskDone($id: ID!, $done: Boolean!) {
+    setTaskDone(id: $id, done: $done) { id }
+  }
+`;
+
+export const DELETE_TASK = /* GraphQL */ `
+  mutation DeleteTask($id: ID!) {
+    deleteTask(id: $id)
+  }
+`;
+
+export const PREVIEW_HOLDINGS_IMPORT = /* GraphQL */ `
+  mutation PreviewHoldingsImport($clientId: ID!, $csv: String!) {
+    previewHoldingsImport(clientId: $clientId, csv: $csv) {
+      validCount errorCount fileError
+      rows { line ticker shares costBasisPerShare error note }
+    }
+  }
+`;
+
+export const IMPORT_HOLDINGS = /* GraphQL */ `
+  mutation ImportHoldings($clientId: ID!, $csv: String!) {
+    importHoldings(clientId: $clientId, csv: $csv) { imported }
   }
 `;
 

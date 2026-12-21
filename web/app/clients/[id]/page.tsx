@@ -5,19 +5,32 @@ import { CLIENT_DETAIL, type ClientDetail } from '@/lib/queries';
 import { money, signedMoney, signedPct, tone } from '@/lib/format';
 import { AllocationStrip } from '@/components/AllocationStrip';
 import { AddHoldingForm } from '@/components/AddHoldingForm';
+import { ImportHoldings } from '@/components/ImportHoldings';
+import { ClientNotes } from '@/components/ClientNotes';
+import { ClientTasks } from '@/components/ClientTasks';
 import { FounderPanel } from '@/components/FounderPanel';
 import { WhatIfPanel } from '@/components/WhatIfPanel';
 import { FounderForm } from '@/components/FounderForm';
 import { HoldingsTable } from '@/components/HoldingsTable';
+import { TargetAllocation } from '@/components/TargetAllocation';
+import { ValueChart } from '@/components/ValueChart';
+import { parseRange } from '@/lib/value-chart';
 
 // In Next.js 15+, route params arrive as a Promise.
-export default async function ClientPage({ params }: { params: Promise<{ id: string }> }) {
+export default async function ClientPage({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ id: string }>;
+  searchParams: Promise<{ range?: string | string[] }>;
+}) {
   const { id } = await params;
+  const range = parseRange((await searchParams).range);
   await requireAdvisor();
 
   let client: ClientDetail;
   try {
-    ({ client } = await gql<{ client: ClientDetail }>(CLIENT_DETAIL, { id }));
+    ({ client } = await gql<{ client: ClientDetail }>(CLIENT_DETAIL, { id, days: range.days }));
   } catch (err) {
     if (isUnauthenticated(err)) redirect(EXPIRED_SIGN_IN);
     if (err instanceof GraphQLRequestError && (err.code === 'NOT_FOUND' || err.code === 'BAD_USER_INPUT')) notFound();
@@ -49,15 +62,26 @@ export default async function ClientPage({ params }: { params: Promise<{ id: str
         )}
       </header>
 
+      <ValueChart clientId={client.id} points={client.valueHistory} range={range.key} />
+
       <section aria-labelledby="holdings-heading">
-        <h2 id="holdings-heading">Holdings</h2>
+        <h2 id="holdings-heading" tabIndex={-1}>Holdings</h2>
         {p.positions.length === 0 ? (
           <p className="muted">No holdings yet. Add the client&apos;s first position below.</p>
         ) : (
           <HoldingsTable clientId={client.id} positions={p.positions} totals={{ costBasis: p.totalCostBasis, marketValue: p.totalMarketValue, gain: p.unrealizedGain, gainPct: p.unrealizedGainPct }} />
         )}
         <AddHoldingForm clientId={client.id} />
+        <ImportHoldings clientId={client.id} headingId="holdings-heading" />
       </section>
+
+      <TargetAllocation
+        key={client.targetAllocation.map((t) => `${t.ticker}:${t.targetPct}`).join('|')}
+        clientId={client.id}
+        saved={client.targetAllocation}
+        positions={p.positions}
+        plan={client.rebalance}
+      />
 
       {client.founderProfile && (
         <>
@@ -79,6 +103,10 @@ export default async function ClientPage({ params }: { params: Promise<{ id: str
           <FounderForm clientId={client.id} profile={client.founderProfile} />
         </details>
       </section>
+
+      <ClientTasks clientId={client.id} tasks={client.tasks} today={today} />
+
+      <ClientNotes clientId={client.id} notes={client.notes} />
     </>
   );
 }

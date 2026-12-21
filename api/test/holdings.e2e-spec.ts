@@ -1,4 +1,5 @@
 import type { INestApplication } from '@nestjs/common';
+import { DataSource } from 'typeorm';
 import { createTestApp, resetDatabase, type Gql, type GqlResult } from './setup';
 
 const PASSWORD = 'correct horse battery staple';
@@ -99,5 +100,26 @@ describe('updateHolding (e2e)', () => {
   it('unauthenticated → UNAUTHENTICATED', async () => {
     const r = await gql(UPDATE_HOLDING, { input: input() });
     expect(code(r)).toBe('UNAUTHENTICATED');
+  });
+
+  it('an add that waits on a holding row lock sees a concurrent delete and inserts fresh, not a lost add', async () => {
+    const qr = app.get(DataSource).createQueryRunner();
+    await qr.connect();
+    await qr.startTransaction();
+    await qr.query(`SELECT 1 FROM "holding" WHERE "id" = $1 FOR UPDATE`, [holdingA]);
+    const pending = gql(
+      ADD_HOLDING,
+      { input: { clientId: clientA, ticker: 'AAPL', shares: 5, costBasisPerShare: 50 } },
+      tokenA,
+    );
+    await new Promise((r) => setTimeout(r, 400));
+    await qr.query(`DELETE FROM "holding" WHERE "id" = $1`, [holdingA]);
+    await qr.commitTransaction();
+    await qr.release();
+    expect((await pending).errors).toBeUndefined();
+    const read = await gql(CLIENT_HOLDINGS, { id: clientA }, tokenA);
+    expect(read.data.client.holdings).toEqual([
+      expect.objectContaining({ ticker: 'AAPL', shares: 5, costBasisPerShare: 50 }),
+    ]);
   });
 });

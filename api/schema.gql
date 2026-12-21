@@ -9,6 +9,12 @@ input AddHoldingInput {
   ticker: String!
 }
 
+input AddTaskInput {
+  clientId: ID!
+  dueDate: String!
+  title: String!
+}
+
 type Advisor {
   email: String!
   id: ID!
@@ -40,8 +46,28 @@ type Client {
   holdings: [Holding!]!
   id: ID!
   name: String!
+  notes(limit: Int! = 50): [ClientNote!]!
+  overdueTasks: [ClientTask!]!
   portfolio: PortfolioSummary!
+  rebalance: RebalancePlan
+  targetAllocation: [TargetAllocation!]!
+  tasks: [ClientTask!]!
   type: ClientType!
+  valueHistory(days: Int! = 180): [ValuePoint!]!
+}
+
+type ClientNote {
+  body: String!
+  createdAt: DateTime!
+  id: ID!
+}
+
+type ClientTask {
+  createdAt: DateTime!
+  doneAt: DateTime
+  dueDate: String!
+  id: ID!
+  title: String!
 }
 
 enum ClientType {
@@ -105,11 +131,51 @@ type Holding {
   ticker: String!
 }
 
+type ImportPreview {
+  errorCount: Int!
+
+  """Set when the file as a whole cannot be used; rows is then empty"""
+  fileError: String
+  rows: [ImportRowModel!]!
+  validCount: Int!
+}
+
+type ImportResult {
+  imported: Int!
+}
+
+type ImportRowModel {
+  costBasisPerShare: Float
+
+  """Why this row cannot be imported, in plain words"""
+  error: String
+
+  """Row number as a spreadsheet shows it: the header is row 1"""
+  line: Int!
+
+  """Extra information about a valid row, e.g. a repeated ticker"""
+  note: String
+  shares: Float
+  ticker: String!
+}
+
 type Mutation {
   addHolding(input: AddHoldingInput!): Holding!
+  addNote(body: String!, clientId: ID!): ClientNote!
+  addTask(input: AddTaskInput!): ClientTask!
   createClient(input: CreateClientInput!): Client!
+  deleteNote(id: ID!): Boolean!
+  deleteTask(id: ID!): Boolean!
   demoSignIn: AuthPayload!
+
+  """Import a holdings CSV. Nothing is saved if any row has an error"""
+  importHoldings(clientId: ID!, csv: String!): ImportResult!
+
+  """Check a holdings CSV without saving anything"""
+  previewHoldingsImport(clientId: ID!, csv: String!): ImportPreview!
   removeHolding(id: ID!): Boolean!
+  setTargetAllocation(input: SetTargetAllocationInput!): [TargetAllocation!]!
+  setTaskDone(done: Boolean!, id: ID!): ClientTask!
   signIn(input: SignInInput!): AuthPayload!
 
   """Ends the current session only."""
@@ -165,6 +231,46 @@ type Query {
   me: Advisor!
 }
 
+"""
+The trades that would bring a portfolio back to its target. Ignores taxes, fees and lots.
+"""
+type RebalancePlan {
+  """True if any price used is stale or demo data"""
+  hasUnreliablePrices: Boolean!
+
+  """Largest absolute drift of any row, in percentage points"""
+  maxDriftPct: Float!
+
+  """BUY and SELL rows by size of trade, then HOLD rows by ticker"""
+  rows: [RebalanceRow!]!
+  totalValue: Float!
+}
+
+type RebalanceRow {
+  action: TradeAction!
+
+  """Share of the portfolio today, 0-100"""
+  currentPct: Float!
+
+  """Current minus target, in percentage points"""
+  driftPct: Float!
+  targetPct: Float!
+  ticker: String!
+
+  """
+  Whole shares, rounded toward zero (a full sell uses the shares held). 0 on HOLD rows
+  """
+  tradeShares: Float!
+
+  """Target value minus current value; positive means buy. 0 on HOLD rows"""
+  tradeValue: Float!
+}
+
+input SetTargetAllocationInput {
+  clientId: ID!
+  targets: [TargetRowInput!]!
+}
+
 input SignInInput {
   email: String!
   password: String!
@@ -180,6 +286,23 @@ input SignUpInput {
 type StockWeight {
   ticker: String!
   weightPct: Float!
+}
+
+type TargetAllocation {
+  id: ID!
+  targetPct: Float!
+  ticker: String!
+}
+
+input TargetRowInput {
+  targetPct: Float!
+  ticker: String!
+}
+
+enum TradeAction {
+  BUY
+  HOLD
+  SELL
 }
 
 input UpdateHoldingInput {
@@ -199,4 +322,13 @@ input UpsertFounderProfileInput {
   totalShares: Int!
   vestingMonths: Int! = 48
   vestingStartDate: String!
+}
+
+"""A client's portfolio totals on one calendar day (UTC)"""
+type ValuePoint {
+  costBasis: Float!
+
+  """Calendar date, YYYY-MM-DD (UTC)"""
+  date: String!
+  marketValue: Float!
 }
