@@ -107,7 +107,7 @@ DATABASE_URL=postgres://advisor:advisor@localhost:5433/advisor_desk npm run test
 - **Founder "What if" panel.** Sliders for fair value per share, monthly burn and the as-of date. Vested value, still to vest, runway and wealth in the company update as you move them, with the change from today. It runs in the browser using a copy of the API's founder calculation (`web/lib/founder-calc.ts`); a unit test fails if the copy drifts from `api/src/founders/founder.calc.ts`. Nothing is saved.
 - **Value history.** Each client page charts the portfolio's market value over time, with cost basis as a dashed line. Points come from daily snapshots (see [Daily snapshots](#daily-snapshots)), so the chart starts after the first one. Days without a snapshot are left as gaps, not filled in.
 - **Target allocation and rebalancing.** Set a target mix per client: up to 50 tickers, each above 0 and at most 100 percent with at most 2 decimals, adding up to exactly 100. **Fill from current holdings** copies the current mix. The page then lists the buy and sell trades (in shares and dollars) that would bring the portfolio back to the target. This is arithmetic only: it ignores taxes, fees and which lots to sell, and it isn't advice. A ticker in the target that the client doesn't hold becomes a buy; a held ticker missing from the target is sold in full. Share counts are estimates when prices are demo or last-known values.
-- **Notes and follow-up tasks.** Add dated notes (1 to 2,000 characters) and tasks with a title (1 to 200 characters) and an optional due date. Due dates use UTC. A task is overdue the day after its due date, so one due today isn't overdue yet. Overdue open tasks appear in **Needs attention** on the overview; completed tasks don't.
+- **Notes and follow-up tasks.** Add dated notes (1 to 2,000 characters) and tasks with a title (1 to 200 characters) and a due date. Due dates use UTC. A task is overdue the day after its due date, so one due today isn't overdue yet. Overdue open tasks appear in **Needs attention** on the overview; completed tasks don't.
 - **CSV import of holdings.** Choose a `.csv` file on the client page to see a row-by-row preview before anything is saved. See [CSV import](#csv-import).
 - **Feedback.** Saves and failures show a toast message, and buttons show a pending label while they work.
 
@@ -115,7 +115,7 @@ DATABASE_URL=postgres://advisor:advisor@localhost:5433/advisor_desk npm run test
 
 The API stores one portfolio snapshot per client per UTC day (the `portfolio_snapshot` table). Two ways to take them:
 
-- **In-process scheduler (default).** A job inside the API runs once an hour and fills in today's snapshot for every client. A repeat run on the same day updates that day's row; it doesn't add another. Turn it off with `SNAPSHOT_SCHEDULER=false` (the API checks the value at startup and refuses anything other than `true` or `false`).
+- **In-process scheduler (default).** A job inside the API runs at startup and then once an hour, and fills in today's snapshot for every client. A repeat run on the same day updates that day's row; it doesn't add another. Turn it off with `SNAPSHOT_SCHEDULER=false` (the API checks the value at startup and refuses anything other than `true` or `false`).
 - **External cron.** Set `SNAPSHOT_SCHEDULER=false` and run `npm run snapshot` from `api/` once a day. It needs a build first (`npm run build`), takes today's snapshot for every client, and exits non-zero on failure. `npm run snapshot:dev` does the same from the TypeScript source.
 
 Read the history in GraphQL with `valueHistory(days: 180)` on a client. `days` runs from 1 to 730 and defaults to 180; points come back oldest first.
@@ -242,7 +242,7 @@ Migrations create these tables beyond the original advisor, client, holding and 
 | `portfolio_snapshot` | One row per client per UTC day: market value and cost basis. |
 | `target_allocation` | One row per client and ticker with the target percent. |
 | `client_note` | Notes written on a client. |
-| `client_task` | Follow-up tasks with an optional due date and a done timestamp. |
+| `client_task` | Follow-up tasks with a due date and a done timestamp. |
 
 ## Configuration
 
