@@ -13,7 +13,7 @@ Built with the same stack as many modern fintech platforms:
 | Database | PostgreSQL 16 with TypeORM |
 | Market data | Financial Modeling Prep (FMP) API, with retries, caching and a demo fallback |
 | Auth | Email and password accounts, HttpOnly session cookie, per-advisor data |
-| Tests | Jest (portfolio math, vesting math, price provider) plus end-to-end tests against a real Postgres |
+| Tests | Jest (portfolio math, vesting math, price provider) plus end-to-end tests against a real Postgres; Vitest for the web app's pure logic |
 
 ## How it fits together
 
@@ -87,6 +87,9 @@ Get a free key at [financialmodelingprep.com](https://site.financialmodelingprep
 cd api
 npm test             # unit tests
 npm run test:e2e     # end-to-end tests
+
+cd ../web
+npm test             # unit tests (Vitest)
 ```
 
 The end-to-end tests need `DATABASE_URL` set to a throwaway Postgres database. They **truncate every table**, so don't point them at data you want to keep. Example against the docker-compose database, after running the migrations:
@@ -96,6 +99,13 @@ DATABASE_URL=postgres://advisor:advisor@localhost:5433/advisor_desk npm run test
 ```
 
 (On Windows PowerShell: `$env:DATABASE_URL="postgres://advisor:advisor@localhost:5433/advisor_desk"; npm run test:e2e`.)
+
+## What you can do in the app
+
+- **Client table.** On the overview, sort by any column, search by name (case and accents are ignored) and filter by individual or founder. The current view is kept in the URL, so you can reload or share it.
+- **Holdings.** Edit shares and price paid in place: Enter saves, Escape cancels. Remove shows an Undo for 8 seconds. Undo adds the holding back; if the same ticker was added again in the meantime, the two merge at an average cost.
+- **Founder "What if" panel.** Sliders for fair value per share, monthly burn and the as-of date. Vested value, still to vest, runway and wealth in the company update as you move them, with the change from today. It runs in the browser using a copy of the API's founder calculation (`web/lib/founder-calc.ts`); a unit test fails if the copy drifts from `api/src/founders/founder.calc.ts`. Nothing is saved.
+- **Feedback.** Saves and failures show a toast message, and buttons show a pending label while they work.
 
 ## Try these in GraphiQL
 
@@ -133,6 +143,14 @@ mutation {
 }
 ```
 
+Change a holding's shares and price paid (only for your own clients; same limits as `addHolding`):
+
+```graphql
+mutation {
+  updateHolding(input: { id: "<holding id>", shares: 12, costBasisPerShare: 95.5 }) { id ticker shares costBasisPerShare }
+}
+```
+
 To see DataLoader batching, set `DB_LOGGING=true` in `api/.env`, restart, and run the first query. It loads every client's holdings in **one** SQL query, not one per client.
 
 ## Project layout
@@ -142,7 +160,7 @@ api/src/
   main.ts                    Starts Nest, global validation, CORS
   app.module.ts              Database, GraphQL config, per-request DataLoaders
   clients/                   Client entity, queries/mutations, Client.portfolio field
-  holdings/                  Holding entity, DataLoader, add/merge/remove
+  holdings/                  Holding entity, DataLoader, add/merge/update/remove
   portfolio/                 Pure portfolio math + its GraphQL output types
   pricing/                   FMP client: timeout, retry with backoff, cache, fallback
   founders/                  Founder profile, vesting/runway math, alerts
