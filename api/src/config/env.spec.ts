@@ -16,6 +16,12 @@ describe('validateEnv', () => {
     });
   });
 
+  it('runs the snapshot scheduler by default and lets SNAPSHOT_SCHEDULER=false turn it off', () => {
+    expect(validateEnv({ DATABASE_URL: 'x' }).SNAPSHOT_SCHEDULER).toBe(true);
+    expect(validateEnv({ DATABASE_URL: 'x', SNAPSHOT_SCHEDULER: 'false' }).SNAPSHOT_SCHEDULER).toBe(false);
+    expect(() => validateEnv({ DATABASE_URL: 'x', SNAPSHOT_SCHEDULER: 'maybe' })).toThrow(/SNAPSHOT_SCHEDULER/);
+  });
+
   it('rejects a non-numeric PORT', () => {
     expect(() => validateEnv({ DATABASE_URL: 'x', PORT: 'abc' })).toThrow(/PORT/);
   });

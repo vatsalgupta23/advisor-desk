@@ -50,6 +50,15 @@ describe('demo account (e2e)', () => {
     expect(list.data.clients.map((c: { name: string }) => c.name)).toEqual(['Mine']);
   });
 
+  it('gives every demo client 365 days of history, and re-seeding does not pile up rows', async () => {
+    await seed();
+    await seed();
+    const rows: { n: number; clients: number }[] = await ds.query(
+      `SELECT count(*)::int AS n, count(DISTINCT "clientId")::int AS clients FROM "portfolio_snapshot"`,
+    );
+    expect(rows[0]).toEqual({ n: 4 * 365, clients: 4 });
+  });
+
   it('running it twice leaves exactly four demo clients and signs demo visitors out', async () => {
     await seed();
     const first = (await gql(DEMO_SIGN_IN, undefined, undefined, ip())).data.demoSignIn.token;

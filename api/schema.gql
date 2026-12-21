@@ -42,6 +42,7 @@ type Client {
   name: String!
   portfolio: PortfolioSummary!
   type: ClientType!
+  valueHistory(days: Int! = 180): [ValuePoint!]!
 }
 
 enum ClientType {
@@ -199,4 +200,13 @@ input UpsertFounderProfileInput {
   totalShares: Int!
   vestingMonths: Int! = 48
   vestingStartDate: String!
+}
+
+"""A client's portfolio totals on one calendar day (UTC)"""
+type ValuePoint {
+  costBasis: Float!
+
+  """Calendar date, YYYY-MM-DD (UTC)"""
+  date: String!
+  marketValue: Float!
 }

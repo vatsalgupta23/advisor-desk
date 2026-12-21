@@ -9,6 +9,7 @@ export interface Env {
   SESSION_SECRET: string;
   DEMO_MODE: boolean;
   TRUST_PROXY: boolean;
+  SNAPSHOT_SCHEDULER: boolean;
 }
 
 const NODE_ENVS = ['development', 'test', 'production'] as const;
@@ -61,13 +62,14 @@ export function validateEnv(raw: Record<string, unknown>): Env {
     errors.push(`DB_LOGGING must be "true" or "false" (got "${dbLoggingRaw}")`);
   }
 
-  const bool = (key: string): boolean => {
-    const v = (str(raw, key) ?? 'false').toLowerCase();
+  const bool = (key: string, fallback = 'false'): boolean => {
+    const v = (str(raw, key) ?? fallback).toLowerCase();
     if (v !== 'true' && v !== 'false') errors.push(`${key} must be "true" or "false" (got "${v}")`);
     return v === 'true';
   };
   const demoMode = bool('DEMO_MODE');
   const trustProxy = bool('TRUST_PROXY');
+  const snapshotScheduler = bool('SNAPSHOT_SCHEDULER', 'true'); // hourly in-process daily snapshot
 
   let sessionSecret = str(raw, 'SESSION_SECRET');
   if (nodeEnv === 'production') {
@@ -102,5 +104,6 @@ export function validateEnv(raw: Record<string, unknown>): Env {
     SESSION_SECRET: sessionSecret as string,
     DEMO_MODE: demoMode,
     TRUST_PROXY: trustProxy,
+    SNAPSHOT_SCHEDULER: snapshotScheduler,
   };
 }

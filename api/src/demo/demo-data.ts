@@ -5,6 +5,9 @@ import { DEMO_ADVISOR_EMAIL } from '../auth/auth.service';
 import { Client, ClientType } from '../clients/client.entity';
 import { Holding } from '../holdings/holding.entity';
 import { FounderProfile } from '../founders/founder-profile.entity';
+import { PortfolioSnapshot } from '../snapshots/portfolio-snapshot.entity';
+import { demoPrice } from '../pricing/price.service';
+import { generateValueHistory, hashSeed } from './value-history';
 
 /** A date N months before today, as YYYY-MM-DD, so the demo always looks current. */
 function monthsAgo(n: number, dayOffset = 0): string {
@@ -39,6 +42,8 @@ export async function seedDemoData(manager: EntityManager): Promise<Advisor> {
     const clients = m.getRepository(Client);
     const holdings = m.getRepository(Holding);
     const founders = m.getRepository(FounderProfile);
+    const snapshots = m.getRepository(PortfolioSnapshot);
+    const today = new Date().toISOString().slice(0, 10);
 
     const add = async (
       name: string,
@@ -52,6 +57,11 @@ export async function seedDemoData(manager: EntityManager): Promise<Advisor> {
           holdings.create({ clientId: client.id, ticker, shares, costBasisPerShare }),
         ),
       );
+      // A year of history ending at today's value (at demo prices), so the value chart has shape.
+      const marketValue = positions.reduce((sum, [ticker, shares]) => sum + shares * demoPrice(ticker), 0);
+      const costBasis = positions.reduce((sum, [, shares, cost]) => sum + shares * cost, 0);
+      const history = generateValueHistory({ seed: hashSeed(email), today, days: 365, endMarketValue: marketValue, costBasis });
+      await snapshots.insert(history.map((p) => ({ clientId: client.id, ...p })));
       return client;
     };
 

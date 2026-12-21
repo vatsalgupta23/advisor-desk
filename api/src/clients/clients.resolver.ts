@@ -1,6 +1,6 @@
 import { ParseUUIDPipe } from '@nestjs/common';
 import { Throttle } from '@nestjs/throttler';
-import { Args, Context, ID, Mutation, Parent, Query, ResolveField, Resolver } from '@nestjs/graphql';
+import { Args, Context, ID, Int, Mutation, Parent, Query, ResolveField, Resolver } from '@nestjs/graphql';
 import { Client } from './client.entity';
 import { ClientsService } from './clients.service';
 import { CreateClientInput } from './dto/create-client.input';
@@ -10,6 +10,9 @@ import { AddHoldingInput } from '../holdings/dto/add-holding.input';
 import { UpdateHoldingInput } from '../holdings/dto/update-holding.input';
 import { PortfolioSummary } from '../portfolio/portfolio.models';
 import { PortfolioService } from '../portfolio/portfolio.service';
+import { IntRangePipe } from '../common/int-range.pipe';
+import { SnapshotsService } from '../snapshots/snapshots.service';
+import { ValuePoint } from '../snapshots/snapshots.models';
 import { CurrentAdvisor } from '../auth/current-advisor.decorator';
 import type { Advisor } from '../auth/advisor.entity';
 import type { GqlContext } from '../graphql-context';
@@ -25,6 +28,7 @@ export class ClientsResolver {
     private readonly clientsService: ClientsService,
     private readonly holdingsService: HoldingsService,
     private readonly portfolioService: PortfolioService,
+    private readonly snapshotsService: SnapshotsService,
   ) {}
 
   @Query(() => [Client], { name: 'clients' })
@@ -78,6 +82,16 @@ export class ClientsResolver {
   async getPortfolio(@Parent() client: Client, @Context() ctx: GqlContext): Promise<PortfolioSummary> {
     const holdings = await ctx.loaders.holdingsByClient.load(client.id); // batched across all clients
     return this.portfolioService.summarize(holdings);
+  }
+
+  /** Daily portfolio totals, oldest first. The parent client was already owner-checked by client/clients. */
+  @ResolveField('valueHistory', () => [ValuePoint])
+  async getValueHistory(
+    @Parent() client: Client,
+    @Args('days', { type: () => Int, defaultValue: 180 }, new IntRangePipe('days', 1, 730)) days: number,
+  ): Promise<ValuePoint[]> {
+    const rows = await this.snapshotsService.history(client.id, days);
+    return rows.map((r) => ({ date: r.date, marketValue: r.marketValue, costBasis: r.costBasis }));
   }
 
   // Client.founderProfile is resolved in founders/client-founder.resolver.ts,

@@ -8,6 +8,8 @@
     "dev": "nest start --watch",
     "seed": "ts-node src/seed.ts",
     "demo:reset": "ts-node src/demo/reset.ts",
+    "snapshot": "node dist/snapshots/snapshot-cli.js",
+    "snapshot:dev": "ts-node src/snapshots/snapshot-cli.ts",
     "typeorm": "typeorm-ts-node-commonjs",
     "migration:generate": "npm run typeorm -- migration:generate -d src/data-source.ts",
     "migration:run": "typeorm-ts-node-commonjs migration:run -d src/data-source.ts",

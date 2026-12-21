@@ -195,6 +195,7 @@ API (`api/.env`, see `api/.env.example`):
 | `DATABASE_URL` | Postgres connection string. Required in production. |
 | `SESSION_SECRET` | Signs session cookies. Required in production, at least 32 characters. A fixed dev-only value is used outside production. |
 | `DEMO_MODE` | `true` enables the one-click demo sign-in. Default `false`. |
+| `SNAPSHOT_SCHEDULER` | `false` turns off the hourly in-process daily portfolio snapshot (dates are UTC). `npm run snapshot` in `api/` takes one snapshot and exits. Default `true`. |
 | `TRUST_PROXY` | `true` makes the API read the client IP from `X-Forwarded-For` for rate limiting. Default `false`. |
 | `CORS_ORIGINS` | Comma-separated browser origins allowed to call the API. |
 | `FMP_API_KEY` | Optional live prices. |

@@ -31,7 +31,7 @@ const openDataSources = new Set<DataSource>();
 export async function createTestApp(
   env: Partial<Record<string, string>> = {},
 ): Promise<{ app: INestApplication; gql: Gql }> {
-  const validated = validateEnv({ ...process.env, NODE_ENV: 'test', ...env });
+  const validated = validateEnv({ ...process.env, NODE_ENV: 'test', SNAPSHOT_SCHEDULER: 'false', ...env });
   const moduleRef = await Test.createTestingModule({ imports: [AppModule] })
     .overrideProvider(ConfigService)
     .useValue(new ConfigService({ [VALIDATED_ENV_PROPNAME]: validated }))
@@ -64,5 +64,5 @@ export async function createTestApp(
 export async function resetDatabase(): Promise<void> {
   const [dataSource] = openDataSources;
   if (!dataSource) throw new Error('resetDatabase() needs an app from createTestApp()');
-  await dataSource.query('TRUNCATE "advisor", "session", "client", "holding", "founder_profile", "sign_in_attempt" CASCADE');
+  await dataSource.query('TRUNCATE "advisor", "session", "client", "holding", "founder_profile", "sign_in_attempt", "portfolio_snapshot" CASCADE');
 }

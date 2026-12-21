@@ -18,6 +18,7 @@ import { GqlThrottlerGuard } from './common/gql-throttler.guard';
 import { THROTTLE_ERROR_MESSAGE } from './common/throttle.config';
 import { AuthModule } from './auth/auth.module';
 import { AuthGuard } from './auth/auth.guard';
+import { SnapshotsModule } from './snapshots/snapshots.module';
 
 @Module({
   imports: [
@@ -73,6 +74,7 @@ import { AuthGuard } from './auth/auth.guard';
     AuthModule,
     ClientsModule,
     FoundersModule,
+    SnapshotsModule,
   ],
   // Order matters: AuthGuard runs first so the advisor is on the context, then the rate limiter.
   providers: [
