@@ -1,3 +1,4 @@
+import type { ValuePoint } from './value-chart';
 /**
  * Every query asks for exactly the fields its screen shows. That is the main
  * reason to use GraphQL: the client list never pays for position details,
@@ -88,10 +89,11 @@ export interface ClientDetail {
     positions: Position[];
   };
   founderProfile: FounderProfile | null;
+  valueHistory: ValuePoint[];
 }
 
 export const CLIENT_DETAIL = /* GraphQL */ `
-  query ClientDetail($id: ID!) {
+  query ClientDetail($id: ID!, $days: Int) {
     client(id: $id) {
       id
       name
@@ -101,6 +103,7 @@ export const CLIENT_DETAIL = /* GraphQL */ `
         totalMarketValue totalCostBasis unrealizedGain unrealizedGainPct largestPositionPct hasUnreliablePrices
         positions { holdingId ticker shares costBasisPerShare price priceSource marketValue unrealizedGain unrealizedGainPct weightPct }
       }
+      valueHistory(days: $days) { date marketValue costBasis }
       founderProfile {
         companyName totalShares fairValuePerShare vestingStartDate cliffMonths vestingMonths filed83b companyCash monthlyBurn
         metrics {

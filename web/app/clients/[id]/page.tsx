@@ -9,15 +9,24 @@ import { FounderPanel } from '@/components/FounderPanel';
 import { WhatIfPanel } from '@/components/WhatIfPanel';
 import { FounderForm } from '@/components/FounderForm';
 import { HoldingsTable } from '@/components/HoldingsTable';
+import { ValueChart } from '@/components/ValueChart';
+import { parseRange } from '@/lib/value-chart';
 
 // In Next.js 15+, route params arrive as a Promise.
-export default async function ClientPage({ params }: { params: Promise<{ id: string }> }) {
+export default async function ClientPage({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ id: string }>;
+  searchParams: Promise<{ range?: string | string[] }>;
+}) {
   const { id } = await params;
+  const range = parseRange((await searchParams).range);
   await requireAdvisor();
 
   let client: ClientDetail;
   try {
-    ({ client } = await gql<{ client: ClientDetail }>(CLIENT_DETAIL, { id }));
+    ({ client } = await gql<{ client: ClientDetail }>(CLIENT_DETAIL, { id, days: range.days }));
   } catch (err) {
     if (isUnauthenticated(err)) redirect(EXPIRED_SIGN_IN);
     if (err instanceof GraphQLRequestError && (err.code === 'NOT_FOUND' || err.code === 'BAD_USER_INPUT')) notFound();
@@ -48,6 +57,8 @@ export default async function ClientPage({ params }: { params: Promise<{ id: str
           <p className="notice">Some prices are demo or last-known values, not live quotes. Add an FMP API key for live prices.</p>
         )}
       </header>
+
+      <ValueChart clientId={client.id} points={client.valueHistory} range={range.key} />
 
       <section aria-labelledby="holdings-heading">
         <h2 id="holdings-heading">Holdings</h2>
