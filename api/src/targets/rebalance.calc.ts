@@ -5,7 +5,8 @@
  *   trade value  = target value - current value             (positive = buy)
  *   trade shares = whole shares, rounded toward zero, of |trade value| / price
  *
- * Holdings missing from the target have a target of 0 and are sold in full.
+ * Holdings missing from the target have a target of 0 and are always sold in full.
+ * HOLD rows show a trade of 0.
  */
 
 export interface RebalancePosition {
@@ -67,27 +68,39 @@ export function rebalance(
 
     let tradeShares = 0;
     let action: RebalanceAction = 'HOLD';
-    if (totalValue > 0 && Math.abs(driftPct) >= HOLD_BAND_PCT && price > 0) {
-      const fullSell = !wanted.has(ticker) && position !== undefined;
-      const shares = fullSell ? position.shares : Math.trunc(Math.abs(tradeValue) / price);
-      if (shares >= 1 || (fullSell && shares > 0)) {
-        tradeShares = shares;
-        action = tradeValue > 0 ? 'BUY' : 'SELL';
+    const untargetedHeld = !wanted.has(ticker) && position !== undefined;
+    if (totalValue > 0 && price > 0) {
+      if (untargetedHeld && position.shares > 0) {
+        // Not in the target: always a full sell, whatever the hold band says.
+        tradeShares = position.shares;
+        action = 'SELL';
+      } else if (Math.abs(driftPct) >= HOLD_BAND_PCT) {
+        const shares = Math.trunc(Math.abs(tradeValue) / price);
+        if (shares >= 1) {
+          tradeShares = shares;
+          action = tradeValue > 0 ? 'BUY' : 'SELL';
+        }
       }
     }
+    const shownValue = action === 'HOLD' ? 0 : action === 'SELL' && untargetedHeld ? -currentValue : tradeValue;
 
     return {
       ticker,
       currentPct: round2(currentPct),
       targetPct: round2(targetPct),
       driftPct: clean(round2(driftPct)),
-      tradeValue: clean(round2(tradeValue)),
+      tradeValue: clean(round2(shownValue)),
       tradeShares,
       action,
     };
   });
 
-  rows.sort((a, b) => Math.abs(b.tradeValue) - Math.abs(a.tradeValue));
+  // BUY and SELL rows by size of trade, then HOLD rows by ticker.
+  rows.sort((a, b) => {
+    if ((a.action === 'HOLD') !== (b.action === 'HOLD')) return a.action === 'HOLD' ? 1 : -1;
+    if (a.action === 'HOLD') return a.ticker.localeCompare(b.ticker);
+    return Math.abs(b.tradeValue) - Math.abs(a.tradeValue);
+  });
   const maxDriftPct =
     totalValue > 0 ? round2(Math.max(0, ...tickers.map((t) => Math.abs(rowDrift(t, held, wanted, totalValue))))) : 0;
 

@@ -10,7 +10,7 @@ const CREATE_CLIENT = `mutation($input: CreateClientInput!) { createClient(input
 const ADD_HOLDING = `mutation($input: AddHoldingInput!) { addHolding(input: $input) { id } }`;
 const SET = `mutation($input: SetTargetAllocationInput!) { setTargetAllocation(input: $input) { ticker targetPct } }`;
 const READ = `query($id: ID!) { client(id: $id) { targetAllocation { ticker targetPct }
-  rebalance { totalValue maxDriftPct rows { ticker currentPct targetPct driftPct tradeValue tradeShares action } } } }`;
+  rebalance { totalValue maxDriftPct hasUnreliablePrices rows { ticker currentPct targetPct driftPct tradeValue tradeShares action } } } }`;
 
 describe('target allocation (e2e)', () => {
   let app: INestApplication;
@@ -60,6 +60,7 @@ describe('target allocation (e2e)', () => {
     expect(plan.rows.map((r: { ticker: string }) => r.ticker).sort()).toEqual(['AAPL', 'VTI']);
     expect(plan.rows.find((r: { ticker: string }) => r.ticker === 'VTI').action).toBe('BUY'); // not held
     expect(plan.maxDriftPct).toBeGreaterThan(0);
+    expect(plan.hasUnreliablePrices).toBe(true); // no FMP key in e2e: demo prices
 
     await set([{ ticker: 'MSFT', targetPct: 100 }]);
     const replaced = await gql(READ, { id: clientA }, tokenA);
@@ -112,11 +113,12 @@ describe('target allocation (e2e)', () => {
     expect(message(r)).toContain('at most 50 rows');
   });
 
-  it('rejects a bad ticker, zero, over 100 and three decimals', async () => {
+  it('rejects a bad ticker, zero, over 100, three decimals and 1e-7', async () => {
     expect(code(await set([{ ticker: 'AA1', targetPct: 100 }]))).toBe('BAD_USER_INPUT');
     expect(code(await set([{ ticker: 'AAPL', targetPct: 0 }]))).toBe('BAD_USER_INPUT');
     expect(code(await set([{ ticker: 'AAPL', targetPct: 100.5 }]))).toBe('BAD_USER_INPUT');
     expect(code(await set([{ ticker: 'AAPL', targetPct: 99.999 }]))).toBe('BAD_USER_INPUT');
+    expect(code(await set([{ ticker: 'AAPL', targetPct: 1e-7 }]))).toBe('BAD_USER_INPUT');
   });
 
   it("another advisor's client is NOT_FOUND for set and for the fields", async () => {

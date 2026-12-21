@@ -38,7 +38,6 @@ describe('rebalance', () => {
     const plan = rebalance([pos('AAPL', 10, 100), pos('TSLA', 2.5, 200)], [{ ticker: 'AAPL', targetPct: 100 }], new Map());
     const tsla = plan.rows.find((r) => r.ticker === 'TSLA')!;
     expect(tsla).toMatchObject({ targetPct: 0, action: 'SELL', tradeShares: 2.5, tradeValue: -500 });
-    expect(plan.rows[0].ticker).toBe('AAPL'); // |+500| ties |-500|; stable order keeps AAPL first
   });
 
   it('rounds trade shares down to whole shares', () => {
@@ -56,11 +55,32 @@ describe('rebalance', () => {
       { ticker: 'VTI', targetPct: 50 },
     ], new Map());
     expect(small.rows.every((r) => r.action === 'HOLD')).toBe(true);
-    const oneShare = rebalance([pos('BRK', 1, 100000), pos('VTI', 1, 100)], [
-      { ticker: 'BRK', targetPct: 99.8 },
-      { ticker: 'VTI', targetPct: 0.2 },
+  });
+
+  it('holds when drift is at least half a point but the trade is under one share', () => {
+    // 1 BRK @ 100000 + 100 VTI @ 1: total 100100. Target BRK 99.4% -> sell 0.6% of 100100 = 600.6 < 100000.
+    const plan = rebalance([pos('BRK', 1, 100000), pos('VTI', 100, 1)], [
+      { ticker: 'BRK', targetPct: 99.4 },
+      { ticker: 'VTI', targetPct: 0.6 },
     ], new Map());
-    expect(oneShare.rows.every((r) => r.action === 'HOLD')).toBe(true);
+    const brk = plan.rows.find((r) => r.ticker === 'BRK')!;
+    expect(Math.abs(brk.driftPct)).toBeGreaterThanOrEqual(0.5);
+    expect(brk).toMatchObject({ action: 'HOLD', tradeShares: 0, tradeValue: 0 });
+  });
+
+  it('always sells a held ticker that is not in the target, even under the hold band', () => {
+    const plan = rebalance([pos('AAPL', 1000, 100), pos('TSLA', 2, 100)], [{ ticker: 'AAPL', targetPct: 100 }], new Map());
+    expect(plan.rows.find((r) => r.ticker === 'TSLA')).toMatchObject({ action: 'SELL', tradeShares: 2, tradeValue: -200 });
+  });
+
+  it('lists HOLD rows after trades, with a zero trade, ordered by ticker', () => {
+    const plan = rebalance([pos('ZZZ', 50, 100), pos('AAA', 50, 100), pos('MID', 0.0001, 100)], [
+      { ticker: 'ZZZ', targetPct: 30 },
+      { ticker: 'AAA', targetPct: 70 },
+      { ticker: 'MID', targetPct: 0.0001 },
+    ], new Map());
+    expect(plan.rows.map((r) => r.action)).toEqual(['BUY', 'SELL', 'HOLD']);
+    expect(plan.rows[2]).toMatchObject({ ticker: 'MID', tradeValue: 0, tradeShares: 0 });
   });
 
   it('sorts rows by absolute trade value, largest first', () => {

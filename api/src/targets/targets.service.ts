@@ -1,10 +1,11 @@
 import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { DataSource, Repository } from 'typeorm';
+import DataLoader from 'dataloader';
+import { DataSource, In, Repository } from 'typeorm';
 import { lockOwnedClient } from '../clients/clients.service';
 import { Holding } from '../holdings/holding.entity';
 import { PortfolioService } from '../portfolio/portfolio.service';
-import { PriceService } from '../pricing/price.service';
+import { PriceService, PriceSource } from '../pricing/price.service';
 import { SetTargetAllocationInput } from './dto/set-target-allocation.input';
 import { rebalance } from './rebalance.calc';
 import { TargetAllocation } from './target-allocation.entity';
@@ -22,6 +23,17 @@ export class TargetsService {
   /** Used by Client.targetAllocation, which only runs under an advisor-scoped client. */
   findByClient(clientId: string): Promise<TargetAllocation[]> {
     return this.repo.find({ where: { clientId }, order: { targetPct: 'DESC', ticker: 'ASC' } });
+  }
+
+  /** One loader per request: all clients' targets in a single `WHERE "clientId" IN (...)` query. */
+  createLoader(): DataLoader<string, TargetAllocation[]> {
+    return new DataLoader(async (clientIds: readonly string[]) => {
+      const rows = await this.repo.find({
+        where: { clientId: In([...clientIds]) },
+        order: { targetPct: 'DESC', ticker: 'ASC' },
+      });
+      return clientIds.map((id) => rows.filter((r) => r.clientId === id));
+    });
   }
 
   /** Replaces the whole target in one transaction. An empty list clears it. */
@@ -46,7 +58,11 @@ export class TargetsService {
     const held = new Set(summary.positions.map((p) => p.ticker));
     const unheld = targets.map((t) => t.ticker).filter((t) => !held.has(t));
     const prices = new Map<string, number>();
-    for (const [ticker, quote] of await this.prices.getQuotes(unheld)) prices.set(ticker, quote.price);
-    return rebalance(summary.positions, targets, prices) as RebalancePlan;
+    let unreliable = summary.hasUnreliablePrices;
+    for (const [ticker, quote] of await this.prices.getQuotes(unheld)) {
+      prices.set(ticker, quote.price);
+      if (quote.source === PriceSource.STALE || quote.source === PriceSource.DEMO) unreliable = true;
+    }
+    return { ...rebalance(summary.positions, targets, prices), hasUnreliablePrices: unreliable } as RebalancePlan;
   }
 }

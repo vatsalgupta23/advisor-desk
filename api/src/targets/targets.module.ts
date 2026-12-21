@@ -10,5 +10,6 @@ import { TargetsService } from './targets.service';
 @Module({
   imports: [TypeOrmModule.forFeature([TargetAllocation]), PortfolioModule, PricingModule],
   providers: [TargetsService, TargetsResolver, ClientTargetsResolver],
+  exports: [TargetsService],
 })
 export class TargetsModule {}

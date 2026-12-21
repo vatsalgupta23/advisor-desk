@@ -20,6 +20,7 @@ import { AuthModule } from './auth/auth.module';
 import { AuthGuard } from './auth/auth.guard';
 import { SnapshotsModule } from './snapshots/snapshots.module';
 import { TargetsModule } from './targets/targets.module';
+import { TargetsService } from './targets/targets.service';
 
 @Module({
   imports: [
@@ -48,9 +49,9 @@ import { TargetsModule } from './targets/targets.module';
     // Code-first GraphQL: the schema is generated from the TypeScript decorators.
     GraphQLModule.forRootAsync<ApolloDriverConfig>({
       driver: ApolloDriver,
-      imports: [HoldingsModule],
-      inject: [HoldingsService, ConfigService],
-      useFactory: (holdingsService: HoldingsService, config: ConfigService) => {
+      imports: [HoldingsModule, TargetsModule],
+      inject: [HoldingsService, TargetsService, ConfigService],
+      useFactory: (holdingsService: HoldingsService, targetsService: TargetsService, config: ConfigService) => {
         const isProd = config.get<string>('NODE_ENV') === 'production';
         return {
           // In dev the schema is written to disk so you can read it; in production it stays in memory.
@@ -66,7 +67,10 @@ import { TargetsModule } from './targets/targets.module';
           context: ({ req, res }: { req: GqlContext['req']; res: GqlContext['res'] }): GqlContext => ({
             req,
             res,
-            loaders: { holdingsByClient: holdingsService.createLoader() },
+            loaders: {
+              holdingsByClient: holdingsService.createLoader(),
+              targetsByClient: targetsService.createLoader(),
+            },
           }),
         };
       },

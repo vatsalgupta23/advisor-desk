@@ -5,6 +5,9 @@ import {
   IsPositive,
   IsUUID,
   Matches,
+  Validate,
+  ValidatorConstraint,
+  type ValidatorConstraintInterface,
   Max,
   ValidateNested,
   registerDecorator,
@@ -14,6 +17,17 @@ import {
 export const MAX_TARGET_ROWS = 50;
 export const TICKER_PATTERN = /^[A-Za-z.]{1,10}$/;
 
+/** Own check: class-validator's maxDecimalPlaces throws on tiny values like 1e-7. */
+@ValidatorConstraint({ name: 'atMostTwoDecimals' })
+class AtMostTwoDecimals implements ValidatorConstraintInterface {
+  validate(value: unknown): boolean {
+    return typeof value === 'number' && Number.isFinite(value) && Math.abs(value * 100 - Math.round(value * 100)) < 1e-9;
+  }
+  defaultMessage(): string {
+    return 'targetPct can have at most 2 decimals';
+  }
+}
+
 @InputType()
 export class TargetRowInput {
   @Field()
@@ -21,7 +35,8 @@ export class TargetRowInput {
   ticker: string;
 
   @Field(() => Float)
-  @IsNumber({ allowNaN: false, allowInfinity: false, maxDecimalPlaces: 2 }, { message: 'targetPct can have at most 2 decimals' })
+  @IsNumber({ allowNaN: false, allowInfinity: false })
+  @Validate(AtMostTwoDecimals)
   @IsPositive({ message: 'targetPct must be more than 0' })
   @Max(100, { message: 'targetPct cannot be more than 100' })
   targetPct: number;

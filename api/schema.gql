@@ -173,8 +173,13 @@ type Query {
 The trades that would bring a portfolio back to its target. Ignores taxes, fees and lots.
 """
 type RebalancePlan {
+  """True if any price used is stale or demo data"""
+  hasUnreliablePrices: Boolean!
+
   """Largest absolute drift of any row, in percentage points"""
   maxDriftPct: Float!
+
+  """BUY and SELL rows by size of trade, then HOLD rows by ticker"""
   rows: [RebalanceRow!]!
   totalValue: Float!
 }
@@ -190,10 +195,12 @@ type RebalanceRow {
   targetPct: Float!
   ticker: String!
 
-  """Whole shares, rounded toward zero (a full sell uses the shares held)"""
+  """
+  Whole shares, rounded toward zero (a full sell uses the shares held). 0 on HOLD rows
+  """
   tradeShares: Float!
 
-  """Target value minus current value; positive means buy"""
+  """Target value minus current value; positive means buy. 0 on HOLD rows"""
   tradeValue: Float!
 }
 

@@ -21,10 +21,10 @@ export class RebalanceRow {
   @Field(() => Float, { description: 'Current minus target, in percentage points' })
   driftPct: number;
 
-  @Field(() => Float, { description: 'Target value minus current value; positive means buy' })
+  @Field(() => Float, { description: 'Target value minus current value; positive means buy. 0 on HOLD rows' })
   tradeValue: number;
 
-  @Field(() => Float, { description: 'Whole shares, rounded toward zero (a full sell uses the shares held)' })
+  @Field(() => Float, { description: 'Whole shares, rounded toward zero (a full sell uses the shares held). 0 on HOLD rows' })
   tradeShares: number;
 
   @Field(() => TradeAction)
@@ -39,6 +39,9 @@ export class RebalancePlan {
   @Field(() => Float, { description: 'Largest absolute drift of any row, in percentage points' })
   maxDriftPct: number;
 
-  @Field(() => [RebalanceRow])
+  @Field({ description: 'True if any price used is stale or demo data' })
+  hasUnreliablePrices: boolean;
+
+  @Field(() => [RebalanceRow], { description: 'BUY and SELL rows by size of trade, then HOLD rows by ticker' })
   rows: RebalanceRow[];
 }
