@@ -108,8 +108,19 @@ export function ClientTasks({ clientId, tasks, today }: { clientId: string; task
             startTransition(async () => {
               try {
                 const restored = await addTask(clientId, { title: task.title, dueDate: task.dueDate });
-                if (restored.error) toast.show({ kind: 'error', message: restored.error });
-                else toast.show({ kind: 'success', message: 'Task restored.' });
+                if (restored.error) {
+                  toast.show({ kind: 'error', message: restored.error });
+                  return;
+                }
+                // A done task comes back open; mark it done again so it is not shown as overdue.
+                if (task.doneAt && restored.id) {
+                  const again = await setTaskDone(restored.id, true);
+                  if (!again.ok) {
+                    toast.show({ kind: 'error', message: 'Task restored, but it could not be marked done again.' });
+                    return;
+                  }
+                }
+                toast.show({ kind: 'success', message: 'Task restored.' });
               } catch (err) {
                 unstable_rethrow(err);
                 toast.show({ kind: 'error', message: GENERIC_ERROR });

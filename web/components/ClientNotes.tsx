@@ -6,12 +6,10 @@ import { addNote, deleteNote } from '@/app/actions';
 import { SubmitButton } from '@/components/SubmitButton';
 import { useToast } from '@/components/toast/ToastProvider';
 import type { ClientNote } from '@/lib/queries';
+import { utcDateTime } from '@/lib/format';
 import { NOTE_MAX, noteCountLabel, parseNoteInput } from '@/lib/task-form';
 
 const GENERIC_ERROR = 'Something went wrong. Please try again.';
-
-const when = (iso: string) =>
-  new Date(iso).toLocaleString('en-US', { month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit' });
 
 /** Dated notes for one client, newest first. */
 export function ClientNotes({ clientId, notes }: { clientId: string; notes: ClientNote[] }) {
@@ -122,7 +120,7 @@ export function ClientNotes({ clientId, notes }: { clientId: string; notes: Clie
         </label>
         <div className="note-form-row">
           {/* Not a live region: a count announced on every keystroke would be noise. */}
-          <span id="note-count" className={`note-count ${over ? 'neg' : ''}`}>{noteCountLabel(body.length)}</span>
+          <span id="note-count" className={`note-count ${over ? 'neg' : ''}`}>{noteCountLabel(body.trim().length)}</span>
           <SubmitButton pendingLabel="Adding…">Add note</SubmitButton>
         </div>
         <p className="form-note" role="status">
@@ -137,11 +135,11 @@ export function ClientNotes({ clientId, notes }: { clientId: string; notes: Clie
           {shown.map((n) => (
             <li key={n.id}>
               <div className="note-meta">
-                <time dateTime={n.createdAt} suppressHydrationWarning>{when(n.createdAt)}</time>
+                <time dateTime={n.createdAt}>{utcDateTime(n.createdAt)}</time>
                 <button
                   type="button"
                   className="link-button link-button-danger"
-                  aria-label={`Delete note from ${when(n.createdAt)}`}
+                  aria-label={`Delete note from ${utcDateTime(n.createdAt)}`}
                   ref={(el) => {
                     if (el) deleteButtons.current.set(n.id, el);
                     else deleteButtons.current.delete(n.id);

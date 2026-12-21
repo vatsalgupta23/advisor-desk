@@ -156,7 +156,7 @@ export function ImportHoldings({ clientId, headingId }: { clientId: string; head
               aria-describedby={error ? 'import-error' : undefined}
             />
           </label>
-          {fileName && <span className="muted">Previewing {fileName}</span>}
+          {fileName && <span className="muted">Selected file: {fileName}</span>}
           {pending && !loaded && <span className="muted">Checking the file…</span>}
         </div>
 

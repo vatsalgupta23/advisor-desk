@@ -5,7 +5,7 @@ import { redirect } from 'next/navigation';
 import { gql, GraphQLRequestError, isUnauthenticated } from '@/lib/graphql';
 import { clearSessionCookie } from '@/lib/session';
 import { EXPIRED_SIGN_IN } from '@/lib/auth';
-import { checkCsvText, isDefiniteImportFailure, UNCERTAIN_IMPORT, type ImportPreviewData } from '@/lib/import-file';
+import { checkCsvText, isDefiniteImportFailure, RATE_LIMITED_IMPORT, UNCERTAIN_IMPORT, type ImportPreviewData } from '@/lib/import-file';
 import { IMPORT_HOLDINGS, PREVIEW_HOLDINGS_IMPORT, ADD_HOLDING, ADD_NOTE, ADD_TASK, DELETE_NOTE, DELETE_TASK, SET_TASK_DONE, CREATE_CLIENT, REMOVE_HOLDING, SET_TARGET_ALLOCATION, UPDATE_HOLDING, UPSERT_FOUNDER } from '@/lib/queries';
 import { isUuid, parseHoldingEdit, validateRestore, type RestoreInput } from '@/lib/holding-form';
 import { parseNoteInput, parseTaskInput } from '@/lib/task-form';
@@ -19,6 +19,8 @@ import { parseTargetRows, type TargetRowInput } from '@/lib/target-form';
 export interface FormState {
   error?: string;
   ok?: boolean;
+  /** Set by addTask: the id of the task it created. */
+  id?: string;
 }
 
 const errorMessage = (err: unknown) =>
@@ -153,13 +155,15 @@ export async function addTask(clientId: string, input: { title: string; dueDate:
   if (!isUuid(clientId)) return { error: 'That client could not be found.' };
   const parsed = parseTaskInput(input ?? {});
   if (!parsed.ok) return { error: parsed.error };
+  let id: string | undefined;
   try {
-    await gql(ADD_TASK, { input: { clientId, ...parsed.value } });
+    const data = await gql<{ addTask: { id: string } }>(ADD_TASK, { input: { clientId, ...parsed.value } });
+    id = data.addTask?.id;
   } catch (err) {
     return failed(err);
   }
   revalidatePath('/', 'layout'); // the overview's "needs attention" list changes too
-  return { ok: true };
+  return { ok: true, id };
 }
 
 export async function setTaskDone(id: string, done: boolean): Promise<Outcome> {
@@ -184,6 +188,12 @@ export async function deleteTask(id: string): Promise<Outcome> {
   return { ok: true };
 }
 
+/** A refusal that wrote nothing: the rate limit gets its own plain message, the rest keep the API's wording. */
+async function importRefusal(err: unknown): Promise<{ ok: false; error: string }> {
+  if (err instanceof GraphQLRequestError && err.code === 'TOO_MANY_REQUESTS') return { ok: false, error: RATE_LIMITED_IMPORT };
+  return outcome(err) as Promise<{ ok: false; error: string }>;
+}
+
 /** Checks a holdings CSV without saving anything. The text travels in GraphQL variables, never in the query. */
 export async function previewImport(
   clientId: string,
@@ -197,7 +207,7 @@ export async function previewImport(
     const data = await gql<{ previewHoldingsImport: ImportPreviewData }>(PREVIEW_HOLDINGS_IMPORT, { clientId, csv });
     return { ok: true, preview: data.previewHoldingsImport };
   } catch (err) {
-    return outcome(err) as Promise<{ ok: false; error: string }>;
+    return importRefusal(err);
   }
 }
 
@@ -219,7 +229,7 @@ export async function runImport(
     if (!(err instanceof GraphQLRequestError && isDefiniteImportFailure(err.code)) && !isUnauthenticated(err)) {
       return { ok: false, error: UNCERTAIN_IMPORT, uncertain: true };
     }
-    return outcome(err) as Promise<{ ok: false; error: string }>;
+    return importRefusal(err);
   }
   revalidatePath('/', 'layout'); // holdings, totals and the client rail change
   return { ok: true, imported };

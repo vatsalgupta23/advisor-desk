@@ -23,7 +23,8 @@ export function parseRange(raw: string | string[] | undefined): { key: RangeKey;
   return { key: r.key, days: r.days };
 }
 
-export interface ChartSize { width: number; height: number; padding: number }
+/** `left` overrides `padding` on the left edge, where the value labels sit. */
+export interface ChartSize { width: number; height: number; padding: number; left?: number }
 export interface ChartGeometry {
   valuePath: string;
   costPath: string;
@@ -36,14 +37,34 @@ const DAY_MS = 86_400_000;
 const dayNumber = (iso: string) => Math.round(Date.parse(`${iso}T00:00:00Z`) / DAY_MS);
 const round2 = (n: number) => Number(n.toFixed(2));
 
-/** "$950", "$40K", "$1.25M": whole dollars, thousands, or millions with up to 2 decimals. */
-export function compactMoney(n: number): string {
+/** Decimals (0 to 2) that show `stepInUnit` exactly, or null when it needs more than 2. */
+function decimalsFor(stepInUnit: number): number | null {
+  for (let d = 0; d <= 2; d++) {
+    const scaled = stepInUnit * 10 ** d;
+    if (Math.abs(scaled - Math.round(scaled)) < 1e-9) return d;
+  }
+  return null;
+}
+
+/**
+ * "$950", "$40K", "$1.25M". With the axis `step`, the decimals are the ones the step needs, so two
+ * ticks never print the same label; a step too fine for the unit prints whole dollars instead.
+ */
+export function compactMoney(n: number, step?: number): string {
   const a = Math.abs(n);
   const sign = n < 0 ? '−' : '';
-  const trim = (v: number) => String(Number(v.toFixed(2)));
-  if (a >= 1_000_000) return `${sign}$${trim(a / 1_000_000)}M`;
-  if (a >= 1_000) return `${sign}$${trim(a / 1_000)}K`;
-  return `${sign}$${Math.round(a)}`;
+  const full = () =>
+    `${sign}$${a.toLocaleString('en-US', { maximumFractionDigits: step !== undefined && step < 1 ? 2 : 0 })}`;
+  const unit = a >= 1_000_000 ? 1_000_000 : a >= 1_000 ? 1_000 : 1;
+  if (unit === 1) return full();
+  const suffix = unit === 1_000_000 ? 'M' : 'K';
+  let decimals = 2;
+  if (step !== undefined) {
+    const needed = decimalsFor(step / unit);
+    if (needed === null) return full();
+    decimals = needed;
+  }
+  return `${sign}$${Number((a / unit).toFixed(decimals))}${suffix}`;
 }
 
 function niceStep(rough: number): number {
@@ -55,6 +76,7 @@ function niceStep(rough: number): number {
 
 /** Rounded axis bounds with at least 1 % headroom; a flat series gets a ±5 % band. */
 function niceDomain(min: number, max: number): { lo: number; hi: number; step: number } {
+  const originalMin = min;
   if (max - min < 1e-9) {
     const band = Math.max(Math.abs(max) * 0.05, 1);
     min = max - band;
@@ -67,7 +89,7 @@ function niceDomain(min: number, max: number): { lo: number; hi: number; step: n
   const step = niceStep((max - min) / 4);
   let lo = Math.floor(min / step) * step;
   const hi = Math.ceil(max / step) * step;
-  if (lo < 0 && min >= 0) lo = 0;
+  if (lo < 0 && originalMin >= 0) lo = 0;
   return { lo, hi, step };
 }
 
@@ -82,7 +104,7 @@ export function chartGeometry(points: ValuePoint[], size: ChartSize): ChartGeome
   if (points.length < 2) return none;
 
   const { width, height, padding } = size;
-  const left = padding;
+  const left = size.left ?? padding;
   const right = width - padding;
   const top = padding;
   const bottom = height - padding;
@@ -112,7 +134,7 @@ export function chartGeometry(points: ValuePoint[], size: ChartSize): ChartGeome
   const yTicks: { y: number; label: string }[] = [];
   const n = Math.round((hi - lo) / step);
   for (let i = n; i >= 0; i--) {
-    yTicks.push({ y: yOf(lo + i * step), label: compactMoney(lo + i * step) });
+    yTicks.push({ y: yOf(lo + i * step), label: compactMoney(lo + i * step, step) });
   }
 
   const withYear = span > 120;

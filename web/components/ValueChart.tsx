@@ -2,19 +2,19 @@ import Link from 'next/link';
 import { longDate, money, signedMoney, signedPct } from '@/lib/format';
 import { chartGeometry, EMPTY_MESSAGE, RANGES, type RangeKey, type ValuePoint } from '@/lib/value-chart';
 
-const SIZE = { width: 640, height: 260, padding: 44 };
+const SIZE = { width: 640, height: 260, padding: 44, left: 60 };
 
 function summary(points: ValuePoint[]): string {
   const first = points[0];
   const last = points[points.length - 1];
   const change = last.marketValue - first.marketValue;
-  const pct = first.marketValue === 0 ? 0 : (change / first.marketValue) * 100;
-  return `Portfolio value from ${money(first.marketValue)} on ${longDate(first.date)} to ${money(last.marketValue)} on ${longDate(last.date)}, a change of ${signedMoney(change)} (${signedPct(pct)}). Dashed line: cost basis.`;
+  const pct = first.marketValue === 0 ? '' : ` (${signedPct((change / first.marketValue) * 100)})`;
+  return `Portfolio value from ${money(first.marketValue)} on ${longDate(first.date)} to ${money(last.marketValue)} on ${longDate(last.date)}, a change of ${signedMoney(change)}${pct}. Dashed line: cost basis.`;
 }
 
 export function ValueChart({ clientId, points, range }: { clientId: string; points: ValuePoint[]; range: RangeKey }) {
   const g = chartGeometry(points, SIZE);
-  const { width, height, padding } = SIZE;
+  const { width, height, padding, left } = SIZE;
 
   return (
     <section aria-labelledby="value-chart-heading" className="value-chart">
@@ -40,10 +40,10 @@ export function ValueChart({ clientId, points, range }: { clientId: string; poin
       ) : (
         <>
           <svg className="chart-svg" viewBox={`0 0 ${width} ${height}`} role="img" aria-label={summary(points)}>
-            {g.yTicks.map((t) => (
-              <g key={t.label}>
-                <line className="chart-grid" x1={padding} x2={width - padding} y1={t.y} y2={t.y} />
-                <text className="chart-label" x={padding - 8} y={t.y} textAnchor="end" dominantBaseline="middle">{t.label}</text>
+            {g.yTicks.map((t, i) => (
+              <g key={i}>
+                <line className="chart-grid" x1={left} x2={width - padding} y1={t.y} y2={t.y} />
+                <text className="chart-label" x={left - 8} y={t.y} textAnchor="end" dominantBaseline="middle">{t.label}</text>
               </g>
             ))}
             {g.xTicks.map((t, i) => (

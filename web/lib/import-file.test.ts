@@ -115,6 +115,7 @@ describe('isDefiniteImportFailure', () => {
   it('is true only for clear refusals', () => {
     expect(isDefiniteImportFailure('BAD_USER_INPUT')).toBe(true);
     expect(isDefiniteImportFailure('NOT_FOUND')).toBe(true);
+    expect(isDefiniteImportFailure('TOO_MANY_REQUESTS')).toBe(true);
     expect(isDefiniteImportFailure(undefined)).toBe(false);
     expect(isDefiniteImportFailure('INTERNAL_SERVER_ERROR')).toBe(false);
   });

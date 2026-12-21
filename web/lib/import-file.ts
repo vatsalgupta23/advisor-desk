@@ -91,7 +91,9 @@ export const formatCost = (n: number): string =>
 export const UNCERTAIN_IMPORT =
   'The import may not have finished. Check the holdings table before trying again.';
 
-const DEFINITE_CODES = ['BAD_USER_INPUT', 'NOT_FOUND', 'UNAUTHENTICATED', 'FORBIDDEN'];
+const DEFINITE_CODES = ['BAD_USER_INPUT', 'NOT_FOUND', 'UNAUTHENTICATED', 'FORBIDDEN', 'TOO_MANY_REQUESTS'];
+
+export const RATE_LIMITED_IMPORT = 'Too many imports in a minute. Wait a moment and try again.';
 
 /** True when the API clearly refused the import, so nothing was written and a retry is safe. */
 export const isDefiniteImportFailure = (code: string | undefined): boolean =>

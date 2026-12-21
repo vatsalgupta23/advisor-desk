@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { chartGeometry, EMPTY_MESSAGE, parseRange, RANGES, type ValuePoint } from './value-chart';
+import { chartGeometry, compactMoney, EMPTY_MESSAGE, parseRange, RANGES, type ValuePoint } from './value-chart';
 
 const size = { width: 600, height: 240, padding: 32 };
 const pt = (date: string, marketValue: number, costBasis = marketValue / 2): ValuePoint => ({ date, marketValue, costBasis });
@@ -91,5 +91,30 @@ describe('parseRange', () => {
   });
   it('defaults to 180 for anything else', () => {
     for (const v of [undefined, '', '2Y', '1m', ['1M', '3M'], '30']) expect(parseRange(v as never)).toEqual({ key: '6M', days: 180 });
+  });
+});
+
+describe('chart axis labels', () => {
+  const labels = (g: ReturnType<typeof chartGeometry>) => g.yTicks.map((t) => t.label);
+
+  it('an all-zero portfolio keeps its axis at zero or above', () => {
+    const g = chartGeometry(days(5, () => 0, () => 0), size);
+    expect(labels(g).every((l) => !l.startsWith('−'))).toBe(true);
+    expect(labels(g)).toContain('$0');
+  });
+
+  it('a $1M+ series with a small step has no duplicate labels', () => {
+    const g = chartGeometry(days(10, (i) => 1_000_000 + i * 100, () => 1_000_000), size);
+    const l = labels(g);
+    expect(new Set(l).size).toBe(l.length);
+  });
+
+  it('compactMoney takes decimals from the tick step', () => {
+    expect(compactMoney(1_250_000, 250_000)).toBe('$1.25M');
+    expect(compactMoney(1_500_000, 500_000)).toBe('$1.5M');
+    expect(compactMoney(2_000_000, 1_000_000)).toBe('$2M');
+    expect(compactMoney(1_000_250, 250)).toBe('$1,000,250');
+    expect(compactMoney(40_000)).toBe('$40K');
+    expect(compactMoney(950)).toBe('$950');
   });
 });
