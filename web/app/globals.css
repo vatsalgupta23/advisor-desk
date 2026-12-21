@@ -353,3 +353,18 @@ legend { font-size: var(--step--1); font-weight: 500; color: var(--ink-soft); ma
 .note-list li { padding: 0.5rem 0; border-bottom: 1px solid var(--line, #e5e5e5); max-width: 48rem; }
 .note-meta { display: flex; justify-content: space-between; gap: 0.75rem; font-size: var(--step--1); color: var(--ink-soft); }
 .note-body { margin: 0.25rem 0 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+
+/* CSV import */
+.import-holdings { margin-top: 1rem; }
+.import-body { display: grid; gap: 0.75rem; }
+.import-body .muted { margin: 0; }
+.import-format { margin: 0; padding-left: 1.25rem; font-size: var(--step--1); color: var(--ink-soft); }
+.import-example-label { margin: 0; font-size: var(--step--1); font-weight: 600; color: var(--ink-soft); }
+.import-example { margin: 0; padding: 0.625rem 0.75rem; overflow-x: auto; background: var(--surface); border: 1px solid var(--rule); border-radius: 6px; font-size: var(--step--1); }
+.import-file { display: flex; flex-wrap: wrap; align-items: center; gap: 0.75rem; }
+.import-file label { display: flex; flex-direction: column; gap: 0.25rem; font-size: var(--step--1); font-weight: 600; color: var(--ink-soft); }
+.import-preview { display: grid; gap: 0.75rem; }
+.import-summary { margin: 0; font-weight: 600; }
+.import-summary:focus-visible { outline: 2px solid var(--teal); outline-offset: 2px; }
+.import-problem { font-weight: 500; }
+.import-actions { display: flex; flex-wrap: wrap; gap: 0.5rem; }

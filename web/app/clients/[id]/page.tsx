@@ -5,6 +5,7 @@ import { CLIENT_DETAIL, type ClientDetail } from '@/lib/queries';
 import { money, signedMoney, signedPct, tone } from '@/lib/format';
 import { AllocationStrip } from '@/components/AllocationStrip';
 import { AddHoldingForm } from '@/components/AddHoldingForm';
+import { ImportHoldings } from '@/components/ImportHoldings';
 import { ClientNotes } from '@/components/ClientNotes';
 import { ClientTasks } from '@/components/ClientTasks';
 import { FounderPanel } from '@/components/FounderPanel';
@@ -64,13 +65,14 @@ export default async function ClientPage({
       <ValueChart clientId={client.id} points={client.valueHistory} range={range.key} />
 
       <section aria-labelledby="holdings-heading">
-        <h2 id="holdings-heading">Holdings</h2>
+        <h2 id="holdings-heading" tabIndex={-1}>Holdings</h2>
         {p.positions.length === 0 ? (
           <p className="muted">No holdings yet. Add the client&apos;s first position below.</p>
         ) : (
           <HoldingsTable clientId={client.id} positions={p.positions} totals={{ costBasis: p.totalCostBasis, marketValue: p.totalMarketValue, gain: p.unrealizedGain, gainPct: p.unrealizedGainPct }} />
         )}
         <AddHoldingForm clientId={client.id} />
+        <ImportHoldings clientId={client.id} headingId="holdings-heading" />
       </section>
 
       <TargetAllocation

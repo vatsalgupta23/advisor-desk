@@ -5,7 +5,8 @@ import { redirect } from 'next/navigation';
 import { gql, GraphQLRequestError, isUnauthenticated } from '@/lib/graphql';
 import { clearSessionCookie } from '@/lib/session';
 import { EXPIRED_SIGN_IN } from '@/lib/auth';
-import { ADD_HOLDING, ADD_NOTE, ADD_TASK, DELETE_NOTE, DELETE_TASK, SET_TASK_DONE, CREATE_CLIENT, REMOVE_HOLDING, SET_TARGET_ALLOCATION, UPDATE_HOLDING, UPSERT_FOUNDER } from '@/lib/queries';
+import { checkCsvText, type ImportPreviewData } from '@/lib/import-file';
+import { IMPORT_HOLDINGS, PREVIEW_HOLDINGS_IMPORT, ADD_HOLDING, ADD_NOTE, ADD_TASK, DELETE_NOTE, DELETE_TASK, SET_TASK_DONE, CREATE_CLIENT, REMOVE_HOLDING, SET_TARGET_ALLOCATION, UPDATE_HOLDING, UPSERT_FOUNDER } from '@/lib/queries';
 import { isUuid, parseHoldingEdit, validateRestore, type RestoreInput } from '@/lib/holding-form';
 import { parseNoteInput, parseTaskInput } from '@/lib/task-form';
 import { parseTargetRows, type TargetRowInput } from '@/lib/target-form';
@@ -181,6 +182,43 @@ export async function deleteTask(id: string): Promise<Outcome> {
   }
   revalidatePath('/', 'layout');
   return { ok: true };
+}
+
+/** Checks a holdings CSV without saving anything. The text travels in GraphQL variables, never in the query. */
+export async function previewImport(
+  clientId: string,
+  csv: string,
+): Promise<{ ok: true; preview: ImportPreviewData } | { ok: false; error: string }> {
+  if (!isUuid(clientId)) return { ok: false, error: 'That client could not be found.' };
+  if (typeof csv !== 'string') return { ok: false, error: 'Choose a CSV file first.' };
+  const tooBig = checkCsvText(csv);
+  if (tooBig) return { ok: false, error: tooBig };
+  try {
+    const data = await gql<{ previewHoldingsImport: ImportPreviewData }>(PREVIEW_HOLDINGS_IMPORT, { clientId, csv });
+    return { ok: true, preview: data.previewHoldingsImport };
+  } catch (err) {
+    return outcome(err) as Promise<{ ok: false; error: string }>;
+  }
+}
+
+/** Imports every row of the CSV or none of them; the API checks the file again before writing. */
+export async function runImport(
+  clientId: string,
+  csv: string,
+): Promise<{ ok: true; imported: number } | { ok: false; error: string }> {
+  if (!isUuid(clientId)) return { ok: false, error: 'That client could not be found.' };
+  if (typeof csv !== 'string') return { ok: false, error: 'Choose a CSV file first.' };
+  const tooBig = checkCsvText(csv);
+  if (tooBig) return { ok: false, error: tooBig };
+  let imported: number;
+  try {
+    const data = await gql<{ importHoldings: { imported: number } }>(IMPORT_HOLDINGS, { clientId, csv });
+    imported = data.importHoldings.imported;
+  } catch (err) {
+    return outcome(err) as Promise<{ ok: false; error: string }>;
+  }
+  revalidatePath('/', 'layout'); // holdings, totals and the client rail change
+  return { ok: true, imported };
 }
 
 export async function createClient(_prev: FormState, form: FormData): Promise<FormState> {

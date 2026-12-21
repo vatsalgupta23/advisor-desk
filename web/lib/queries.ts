@@ -217,7 +217,22 @@ export const DELETE_TASK = /* GraphQL */ `
   }
 `;
 
-export const CREATE_CLIENT = /* GraphQL */ `
+export const PREVIEW_HOLDINGS_IMPORT = /* GraphQL */ `
+  mutation PreviewHoldingsImport($clientId: ID!, $csv: String!) {
+    previewHoldingsImport(clientId: $clientId, csv: $csv) {
+      validCount errorCount fileError
+      rows { line ticker shares costBasisPerShare error note }
+    }
+  }
+`;
+
+export const IMPORT_HOLDINGS = /* GraphQL */ `
+  mutation ImportHoldings($clientId: ID!, $csv: String!) {
+    importHoldings(clientId: $clientId, csv: $csv) { imported }
+  }
+`;
+
+export const CREATE_CLIENT =/* GraphQL */ `
   mutation CreateClient($input: CreateClientInput!) {
     createClient(input: $input) { id }
   }
