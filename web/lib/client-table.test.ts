@@ -13,6 +13,7 @@ function c(name: string, o: { type?: 'INDIVIDUAL' | 'FOUNDER'; value?: number; g
       largestStock: o.weight == null ? null : { ticker: 'AAA', weightPct: o.weight },
     },
     founderProfile: null,
+    rebalance: null,
   };
 }
 const st = (p: Partial<TableState>): TableState => ({ ...DEFAULT_STATE, ...p });

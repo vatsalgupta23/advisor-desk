@@ -24,6 +24,7 @@ export interface ClientListItem {
     largestStock: { ticker: string; weightPct: number } | null;
   };
   founderProfile: { metrics: { vestedValue: number; alerts: Alert[] } } | null;
+  rebalance: { maxDriftPct: number } | null;
 }
 
 export const CLIENT_LIST = /* GraphQL */ `
@@ -34,6 +35,7 @@ export const CLIENT_LIST = /* GraphQL */ `
       type
       portfolio { totalMarketValue unrealizedGainPct largestStock { ticker weightPct } }
       founderProfile { metrics { vestedValue alerts { level message } } }
+      rebalance { maxDriftPct }
     }
   }
 `;
@@ -90,6 +92,27 @@ export interface ClientDetail {
   };
   founderProfile: FounderProfile | null;
   valueHistory: ValuePoint[];
+  targetAllocation: { id: string; ticker: string; targetPct: number }[];
+  rebalance: RebalancePlan | null;
+}
+
+export type TradeAction = 'BUY' | 'SELL' | 'HOLD';
+
+export interface RebalanceRow {
+  ticker: string;
+  currentPct: number;
+  targetPct: number;
+  driftPct: number;
+  tradeValue: number;
+  tradeShares: number;
+  action: TradeAction;
+}
+
+export interface RebalancePlan {
+  totalValue: number;
+  maxDriftPct: number;
+  hasUnreliablePrices: boolean;
+  rows: RebalanceRow[];
 }
 
 export const CLIENT_DETAIL = /* GraphQL */ `
@@ -104,6 +127,11 @@ export const CLIENT_DETAIL = /* GraphQL */ `
         positions { holdingId ticker shares costBasisPerShare price priceSource marketValue unrealizedGain unrealizedGainPct weightPct }
       }
       valueHistory(days: $days) { date marketValue costBasis }
+      targetAllocation { id ticker targetPct }
+      rebalance {
+        totalValue maxDriftPct hasUnreliablePrices
+        rows { ticker currentPct targetPct driftPct tradeValue tradeShares action }
+      }
       founderProfile {
         companyName totalShares fairValuePerShare vestingStartDate cliffMonths vestingMonths filed83b companyCash monthlyBurn
         metrics {
@@ -130,6 +158,12 @@ export const UPDATE_HOLDING = /* GraphQL */ `
 export const REMOVE_HOLDING = /* GraphQL */ `
   mutation RemoveHolding($id: ID!) {
     removeHolding(id: $id)
+  }
+`;
+
+export const SET_TARGET_ALLOCATION = /* GraphQL */ `
+  mutation SetTargetAllocation($input: SetTargetAllocationInput!) {
+    setTargetAllocation(input: $input) { id }
   }
 `;
 

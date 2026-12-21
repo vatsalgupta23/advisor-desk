@@ -5,8 +5,9 @@ import { redirect } from 'next/navigation';
 import { gql, GraphQLRequestError, isUnauthenticated } from '@/lib/graphql';
 import { clearSessionCookie } from '@/lib/session';
 import { EXPIRED_SIGN_IN } from '@/lib/auth';
-import { ADD_HOLDING, CREATE_CLIENT, REMOVE_HOLDING, UPDATE_HOLDING, UPSERT_FOUNDER } from '@/lib/queries';
+import { ADD_HOLDING, CREATE_CLIENT, REMOVE_HOLDING, SET_TARGET_ALLOCATION, UPDATE_HOLDING, UPSERT_FOUNDER } from '@/lib/queries';
 import { isUuid, parseHoldingEdit, validateRestore, type RestoreInput } from '@/lib/holding-form';
+import { parseTargetRows, type TargetRowInput } from '@/lib/target-form';
 
 /**
  * Server Actions: functions the browser can call from a <form>, but which run on the server.
@@ -86,6 +87,29 @@ export async function restoreHolding(input: RestoreInput): Promise<FormState> {
     await gql(ADD_HOLDING, {
       input: { clientId: input.clientId, ticker: input.ticker, shares: input.shares, costBasisPerShare: input.costBasisPerShare },
     });
+  } catch (err) {
+    return failed(err);
+  }
+  revalidatePath('/', 'layout');
+  return { ok: true };
+}
+
+/**
+ * Replaces the client's target allocation. An empty list clears it. Rows are validated here as well as
+ * in the API; the editor sends them as plain data rather than form fields.
+ */
+export async function saveTargetAllocation(clientId: string, rows: TargetRowInput[]): Promise<FormState> {
+  if (!isUuid(clientId)) return { error: 'That client could not be found.' };
+  if (!Array.isArray(rows)) return { error: 'Nothing to save.' };
+  let targets: { ticker: string; targetPct: number }[] = [];
+  if (rows.length > 0) {
+    const clean = rows.map((r) => ({ ticker: String(r?.ticker ?? ''), targetPct: String(r?.targetPct ?? '') }));
+    const parsed = parseTargetRows(clean);
+    if (!parsed.ok) return { error: parsed.message ?? Object.values(parsed.errors)[0] ?? 'Check the target rows.' };
+    targets = parsed.value;
+  }
+  try {
+    await gql(SET_TARGET_ALLOCATION, { input: { clientId, targets } });
   } catch (err) {
     return failed(err);
   }

@@ -325,3 +325,14 @@ legend { font-size: var(--step--1); font-weight: 500; color: var(--ink-soft); ma
 .chart-legend span { display: inline-flex; align-items: center; gap: 0.375rem; }
 .chart-note { margin-left: auto; }
 .chart-empty { padding: 1.5rem; background: var(--surface); border: 1px solid var(--rule); border-radius: 8px; margin: 0; }
+
+/* Target allocation editor */
+.target-form { margin-bottom: 1.5rem; }
+.target-rows { list-style: none; margin: 0 0 0.75rem; padding: 0; display: grid; gap: 0.5rem; }
+.target-rows li { display: flex; flex-wrap: wrap; align-items: center; gap: 0.75rem; }
+.target-rows input { font: inherit; width: 8rem; }
+.target-rows input.target-pct { width: 5.5rem; text-align: right; }
+.target-row-error { flex-basis: 100%; margin: 0; font-size: var(--step--1); }
+.target-total { margin: 0 0 0.75rem; font-weight: 600; font-variant-numeric: tabular-nums; }
+.target-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 0.75rem; }
+.target-subheading { margin: 1.5rem 0 0.5rem; font-size: var(--step-0); }

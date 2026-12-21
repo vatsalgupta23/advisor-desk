@@ -9,6 +9,7 @@ import { FounderPanel } from '@/components/FounderPanel';
 import { WhatIfPanel } from '@/components/WhatIfPanel';
 import { FounderForm } from '@/components/FounderForm';
 import { HoldingsTable } from '@/components/HoldingsTable';
+import { TargetAllocation } from '@/components/TargetAllocation';
 import { ValueChart } from '@/components/ValueChart';
 import { parseRange } from '@/lib/value-chart';
 
@@ -69,6 +70,14 @@ export default async function ClientPage({
         )}
         <AddHoldingForm clientId={client.id} />
       </section>
+
+      <TargetAllocation
+        key={client.targetAllocation.map((t) => `${t.ticker}:${t.targetPct}`).join('|')}
+        clientId={client.id}
+        saved={client.targetAllocation}
+        positions={p.positions}
+        plan={client.rebalance}
+      />
 
       {client.founderProfile && (
         <>
