@@ -18,14 +18,15 @@ function without(errors: Record<number, string>, key: number) {
  * focus request held in the old instance is lost. This module-level flag survives the remount: it is set
  * before the clear is sent and consumed once by the new instance, which focuses its first control.
  */
-let focusOnNextMount = false;
-const requestFocusOnNextMount = (v: boolean) => {
-  focusOnNextMount = v;
+let focusOnNextMount: { clientId: string } | null = null;
+const requestFocusOnNextMount = (request: { clientId: string } | null) => {
+  focusOnNextMount = request;
 };
-const takeFocusOnNextMount = () => {
-  const v = focusOnNextMount;
-  focusOnNextMount = false;
-  return v;
+/** Consumes the request on any mount; true only if it was made for this client and the target is now empty. */
+const takeFocusOnNextMount = (clientId: string, savedCount: number) => {
+  const request = focusOnNextMount;
+  focusOnNextMount = null;
+  return request !== null && request.clientId === clientId && savedCount === 0;
 };
 
 const GENERIC_ERROR = 'Something went wrong. Please try again.';
@@ -73,13 +74,15 @@ export function TargetAllocation({ clientId, saved, positions, plan }: Props) {
   const total = rawTotal(rows);
   const off = rows.length > 0 && (total === null || Math.round(total * 100) !== 10000);
 
-  // Moves focus after a render that added, removed or replaced elements.
   useEffect(() => {
-    if (takeFocusOnNextMount()) {
+    if (takeFocusOnNextMount(clientId, saved.length)) {
       addRowButton.current?.focus(); // after a clear there are no rows, so Add row is the first control
     }
+    // Runs on mount only: later renders of the same instance must not consume a request.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  // Moves focus after a render that added, removed or replaced elements.
   useEffect(() => {
     const t = focusTarget.current;
     if (!t) return;
@@ -150,9 +153,13 @@ export function TargetAllocation({ clientId, saved, positions, plan }: Props) {
 
   async function clear() {
     setConfirmingClear(false);
-    requestFocusOnNextMount(true); // set before sending: the remount can happen before this call returns
-    const cleared = await run([], 'Target cleared.');
-    if (!cleared) requestFocusOnNextMount(false);
+    requestFocusOnNextMount({ clientId }); // set before sending: the remount can happen before this call returns
+    let cleared = false;
+    try {
+      cleared = await run([], 'Target cleared.');
+    } finally {
+      if (!cleared) requestFocusOnNextMount(null); // also when an error (e.g. a sign-in redirect) is rethrown
+    }
     if (cleared) {
       setRows([]);
       setErrors({});
