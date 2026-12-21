@@ -18,7 +18,8 @@ export function configureApp(app: NestExpressApplication): void {
 
   // Security headers. CSP stays off in dev because GraphiQL loads inline scripts.
   app.use(helmet({ contentSecurityPolicy: isProd }));
-  app.useBodyParser('json', { limit: '100kb' });
+  // 512kb leaves room for a 100 000-character CSV once JSON-escaped (newlines and quotes double in size).
+  app.useBodyParser('json', { limit: '512kb' });
   app.useBodyParser('urlencoded', { limit: '100kb', extended: true });
 
   // Allow the configured web origins (CORS_ORIGINS) to call the API from the browser.

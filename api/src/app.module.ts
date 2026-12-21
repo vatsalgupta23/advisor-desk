@@ -21,6 +21,7 @@ import { AuthGuard } from './auth/auth.guard';
 import { SnapshotsModule } from './snapshots/snapshots.module';
 import { TargetsModule } from './targets/targets.module';
 import { TargetsService } from './targets/targets.service';
+import { ImportsModule } from './imports/imports.module';
 import { NotesModule } from './notes/notes.module';
 import { NotesService } from './notes/notes.service';
 
@@ -91,6 +92,7 @@ import { NotesService } from './notes/notes.service';
     SnapshotsModule,
     TargetsModule,
     NotesModule,
+    ImportsModule,
   ],
   // Order matters: AuthGuard runs first so the advisor is on the context, then the rate limiter.
   providers: [

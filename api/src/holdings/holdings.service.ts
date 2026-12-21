@@ -1,10 +1,11 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import DataLoader from 'dataloader';
-import { DataSource, In, Repository } from 'typeorm';
+import { DataSource, EntityManager, In, Repository } from 'typeorm';
 import { Holding } from './holding.entity';
 import { AddHoldingInput } from './dto/add-holding.input';
 import { UpdateHoldingInput } from './dto/update-holding.input';
+import { mergeLots } from './holding-limits';
 import { lockOwnedClient } from '../clients/clients.service';
 
 @Injectable()
@@ -42,14 +43,41 @@ export class HoldingsService {
       const existing = await repo.findOne({ where: { clientId: input.clientId, ticker } });
 
       if (existing) {
-        const totalShares = existing.shares + input.shares;
-        existing.costBasisPerShare =
-          (existing.shares * existing.costBasisPerShare + input.shares * input.costBasisPerShare) / totalShares;
-        existing.shares = totalShares;
+        Object.assign(existing, mergeLots(existing, input));
         return repo.save(existing);
       }
       return repo.save(repo.create({ ...input, ticker }));
     });
+  }
+
+  /**
+   * Adds many lots for one client inside the caller's transaction (the caller has locked the client row).
+   * Same merge rule as `add`: a ticker the client already holds, or that repeats in `rows`, becomes one
+   * position at a weighted-average cost. Returns the number of rows applied.
+   */
+  async addMany(
+    manager: EntityManager,
+    clientId: string,
+    rows: { ticker: string; shares: number; costBasisPerShare: number }[],
+  ): Promise<number> {
+    const repo = manager.getRepository(Holding);
+    const byTicker = new Map<string, Holding>();
+    for (const h of await repo.find({ where: { clientId } })) byTicker.set(h.ticker, h);
+    const touched = new Set<Holding>();
+    for (const row of rows) {
+      const ticker = row.ticker.toUpperCase();
+      const held = byTicker.get(ticker);
+      if (held) {
+        Object.assign(held, mergeLots(held, row));
+        touched.add(held);
+      } else {
+        const created = repo.create({ clientId, ticker, shares: row.shares, costBasisPerShare: row.costBasisPerShare });
+        byTicker.set(ticker, created);
+        touched.add(created);
+      }
+    }
+    await repo.save([...touched]);
+    return rows.length;
   }
 
   /**

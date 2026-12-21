@@ -131,6 +131,34 @@ type Holding {
   ticker: String!
 }
 
+type ImportPreview {
+  errorCount: Int!
+
+  """Set when the file as a whole cannot be used; rows is then empty"""
+  fileError: String
+  rows: [ImportRowModel!]!
+  validCount: Int!
+}
+
+type ImportResult {
+  imported: Int!
+}
+
+type ImportRowModel {
+  costBasisPerShare: Float
+
+  """Why this row cannot be imported, in plain words"""
+  error: String
+
+  """Row number as a spreadsheet shows it: the header is row 1"""
+  line: Int!
+
+  """Extra information about a valid row, e.g. a repeated ticker"""
+  note: String
+  shares: Float
+  ticker: String!
+}
+
 type Mutation {
   addHolding(input: AddHoldingInput!): Holding!
   addNote(body: String!, clientId: ID!): ClientNote!
@@ -139,6 +167,12 @@ type Mutation {
   deleteNote(id: ID!): Boolean!
   deleteTask(id: ID!): Boolean!
   demoSignIn: AuthPayload!
+
+  """Import a holdings CSV. Nothing is saved if any row has an error"""
+  importHoldings(clientId: ID!, csv: String!): ImportResult!
+
+  """Check a holdings CSV without saving anything"""
+  previewHoldingsImport(clientId: ID!, csv: String!): ImportPreview!
   removeHolding(id: ID!): Boolean!
   setTargetAllocation(input: SetTargetAllocationInput!): [TargetAllocation!]!
   setTaskDone(done: Boolean!, id: ID!): ClientTask!
