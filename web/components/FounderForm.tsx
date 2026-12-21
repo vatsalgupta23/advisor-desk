@@ -3,10 +3,13 @@
 import { useActionState } from 'react';
 import { saveFounderProfile, type FormState } from '@/app/actions';
 import type { FounderProfile } from '@/lib/queries';
+import { SubmitButton } from '@/components/SubmitButton';
+import { useActionToast } from '@/components/toast/useActionToast';
 
 /** Create or edit the founder details for a client. */
 export function FounderForm({ clientId, profile }: { clientId: string; profile: FounderProfile | null }) {
-  const [state, action, pending] = useActionState<FormState, FormData>(saveFounderProfile, {});
+  const [state, action] = useActionState<FormState, FormData>(saveFounderProfile, {});
+  useActionToast(state, 'Founder details saved.');
   const today = new Date().toISOString().slice(0, 10);
 
   return (
@@ -49,9 +52,7 @@ export function FounderForm({ clientId, profile }: { clientId: string; profile: 
         83(b) election filed
       </label>
       <div className="span-2 form-actions">
-        <button type="submit" className="button" disabled={pending}>
-          {pending ? 'Saving…' : 'Save founder details'}
-        </button>
+        <SubmitButton pendingLabel="Saving…">Save founder details</SubmitButton>
         <span role="status">
           {state.error && <span className="form-error">{state.error}</span>}
           {state.ok && 'Founder details saved.'}

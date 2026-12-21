@@ -1,8 +1,6 @@
 import { NextResponse, type NextRequest } from 'next/server';
-import { EXPIRED_PARAM, SESSION_COOKIE } from '@/lib/session-cookie';
-
-/** Pages a signed-out visitor may open. Everything else needs the session cookie. */
-const AUTH_PAGES = new Set(['/sign-in', '/sign-up']);
+import { SESSION_COOKIE } from '@/lib/session-cookie';
+import { proxyDecision } from '@/lib/proxy-decision';
 
 function contentSecurityPolicy(nonce: string): string {
   const isDev = process.env.NODE_ENV === 'development';
@@ -31,16 +29,12 @@ function contentSecurityPolicy(nonce: string): string {
  * 3. A per-request nonce Content-Security-Policy.
  */
 export function proxy(request: NextRequest) {
-  const { pathname, searchParams } = request.nextUrl;
+  const { pathname, search } = request.nextUrl;
   const hasSession = Boolean(request.cookies.get(SESSION_COOKIE)?.value);
-  const onAuthPage = AUTH_PAGES.has(pathname);
-  const expired = pathname === '/sign-in' && searchParams.has(EXPIRED_PARAM);
+  const decision = proxyDecision({ pathname, search, hasSession });
 
-  if (!onAuthPage && !hasSession) {
-    return NextResponse.redirect(new URL('/sign-in', request.url));
-  }
-  if (onAuthPage && hasSession && !expired) {
-    return NextResponse.redirect(new URL('/', request.url));
+  if (decision.kind === 'redirect') {
+    return NextResponse.redirect(new URL(decision.to, request.url));
   }
 
   const nonce = btoa(crypto.randomUUID());
@@ -49,7 +43,7 @@ export function proxy(request: NextRequest) {
   const requestHeaders = new Headers(request.headers);
   requestHeaders.set('x-nonce', nonce);
   requestHeaders.set('Content-Security-Policy', csp);
-  if (onAuthPage && hasSession) {
+  if (decision.stripSessionCookie) {
     request.cookies.delete(SESSION_COOKIE);
     const rest = request.cookies.toString();
     if (rest) requestHeaders.set('cookie', rest);
@@ -58,7 +52,7 @@ export function proxy(request: NextRequest) {
 
   const response = NextResponse.next({ request: { headers: requestHeaders } });
   response.headers.set('Content-Security-Policy', csp);
-  if (expired && hasSession) {
+  if (decision.clearSessionCookie) {
     response.cookies.set(SESSION_COOKIE, '', {
       httpOnly: true,
       sameSite: 'lax',

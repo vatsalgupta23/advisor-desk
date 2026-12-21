@@ -1,11 +1,13 @@
+import { Suspense } from 'react';
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { gql, isUnauthenticated } from '@/lib/graphql';
 import { EXPIRED_SIGN_IN, requireAdvisor } from '@/lib/auth';
 import { CLIENT_LIST, type ClientListItem } from '@/lib/queries';
 import { attentionItems } from '@/lib/attention';
-import { money, signedPct, tone } from '@/lib/format';
+import { money } from '@/lib/format';
 import { AlertBadge } from '@/components/AlertBadge';
+import { ClientTable, ClientTableFallback } from '@/components/ClientTable';
 
 export default async function OverviewPage() {
   await requireAdvisor();
@@ -71,32 +73,9 @@ export default async function OverviewPage() {
         {clients.length === 0 ? (
           <p className="muted">No clients yet. <Link href="/clients/new">Add your first client</Link>.</p>
         ) : (
-          <div className="table-wrap">
-            <table>
-              <thead>
-                <tr>
-                  <th scope="col">Client</th>
-                  <th scope="col">Type</th>
-                  <th scope="col" className="num">Portfolio value</th>
-                  <th scope="col" className="num">Gain since purchase</th>
-                  <th scope="col" className="num">Largest single stock</th>
-                </tr>
-              </thead>
-              <tbody>
-                {clients.map((c) => (
-                  <tr key={c.id}>
-                    <td><Link href={`/clients/${c.id}`}>{c.name}</Link></td>
-                    <td>{c.type === 'FOUNDER' ? 'Founder' : 'Individual'}</td>
-                    <td className="num">{money(c.portfolio.totalMarketValue)}</td>
-                    <td className={`num ${tone(c.portfolio.unrealizedGainPct)}`}>{signedPct(c.portfolio.unrealizedGainPct)}</td>
-                    <td className="num">
-                      {c.portfolio.largestStock ? `${c.portfolio.largestStock.ticker} ${c.portfolio.largestStock.weightPct.toFixed(0)}%` : 'None'}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+          <Suspense fallback={<ClientTableFallback clients={clients} />}>
+            <ClientTable clients={clients} />
+          </Suspense>
         )}
       </section>
     </>

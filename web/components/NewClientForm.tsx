@@ -2,9 +2,13 @@
 
 import { useActionState } from 'react';
 import { createClient, type FormState } from '@/app/actions';
+import { SubmitButton } from '@/components/SubmitButton';
+import { useActionToast } from '@/components/toast/useActionToast';
 
 export function NewClientForm() {
-  const [state, action, pending] = useActionState<FormState, FormData>(createClient, {});
+  const [state, action] = useActionState<FormState, FormData>(createClient, {});
+  // Success redirects to the new client, which is the feedback; only errors toast.
+  useActionToast(state);
 
   return (
     <form action={action} className="grid-form narrow">
@@ -26,9 +30,7 @@ export function NewClientForm() {
         </label>
       </fieldset>
       <div className="span-2 form-actions">
-        <button type="submit" className="button" disabled={pending}>
-          {pending ? 'Adding…' : 'Add client'}
-        </button>
+        <SubmitButton pendingLabel="Adding…">Add client</SubmitButton>
         {state.error && <span className="form-error" role="alert">{state.error}</span>}
       </div>
     </form>

@@ -5,7 +5,8 @@ import { redirect } from 'next/navigation';
 import { gql, GraphQLRequestError, isUnauthenticated } from '@/lib/graphql';
 import { clearSessionCookie } from '@/lib/session';
 import { EXPIRED_SIGN_IN } from '@/lib/auth';
-import { ADD_HOLDING, CREATE_CLIENT, REMOVE_HOLDING, UPSERT_FOUNDER } from '@/lib/queries';
+import { ADD_HOLDING, CREATE_CLIENT, REMOVE_HOLDING, UPDATE_HOLDING, UPSERT_FOUNDER } from '@/lib/queries';
+import { isUuid, parseHoldingEdit, validateRestore, type RestoreInput } from '@/lib/holding-form';
 
 /**
  * Server Actions: functions the browser can call from a <form>, but which run on the server.
@@ -53,14 +54,43 @@ export async function addHolding(_prev: FormState, form: FormData): Promise<Form
   return { ok: true };
 }
 
-export async function removeHolding(form: FormData): Promise<void> {
+export async function updateHolding(_prev: FormState, form: FormData): Promise<FormState> {
+  const parsed = parseHoldingEdit(form);
+  if (!parsed.ok) return { error: parsed.error };
   try {
-    await gql(REMOVE_HOLDING, { id: String(form.get('holdingId')) });
+    await gql(UPDATE_HOLDING, { input: parsed.value });
   } catch (err) {
-    await signOutIfUnauthenticated(err);
-    throw err;
+    return failed(err);
   }
   revalidatePath('/', 'layout');
+  return { ok: true };
+}
+
+export async function removeHolding(holdingId: string): Promise<{ ok: true } | { ok: false; error: string }> {
+  if (!isUuid(holdingId)) return { ok: false, error: 'That holding could not be found.' };
+  try {
+    await gql(REMOVE_HOLDING, { id: holdingId });
+  } catch (err) {
+    const { error } = await failed(err);
+    return { ok: false, error: error ?? 'Something went wrong. Please try again.' };
+  }
+  revalidatePath('/', 'layout');
+  return { ok: true };
+}
+
+/** Undo for a removal: adds the holding back. If the ticker was re-added meanwhile, the API averages the cost. */
+export async function restoreHolding(input: RestoreInput): Promise<FormState> {
+  const invalid = validateRestore(input);
+  if (invalid) return { error: invalid };
+  try {
+    await gql(ADD_HOLDING, {
+      input: { clientId: input.clientId, ticker: input.ticker, shares: input.shares, costBasisPerShare: input.costBasisPerShare },
+    });
+  } catch (err) {
+    return failed(err);
+  }
+  revalidatePath('/', 'layout');
+  return { ok: true };
 }
 
 export async function createClient(_prev: FormState, form: FormData): Promise<FormState> {

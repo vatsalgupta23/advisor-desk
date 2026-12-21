@@ -115,6 +115,7 @@ type Mutation {
   """Ends the current session only."""
   signOut: Boolean!
   signUp(input: SignUpInput!): AuthPayload!
+  updateHolding(input: UpdateHoldingInput!): Holding!
   upsertFounderProfile(input: UpsertFounderProfileInput!): FounderProfile!
 }
 
@@ -179,6 +180,12 @@ input SignUpInput {
 type StockWeight {
   ticker: String!
   weightPct: Float!
+}
+
+input UpdateHoldingInput {
+  costBasisPerShare: Float!
+  id: ID!
+  shares: Float!
 }
 
 input UpsertFounderProfileInput {
