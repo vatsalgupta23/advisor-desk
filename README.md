@@ -158,6 +158,7 @@ web/
   app/clients/[id]/page.tsx  Client page: headline value, allocation, holdings, founder view
   app/actions.ts             Server Actions that call GraphQL mutations
   lib/graphql.ts             Minimal server-only GraphQL client
+  lib/founder-calc.ts        Copy of the API's founder math for the what-if sliders; a test fails if the two drift
   lib/queries.ts             Queries, mutations and their TypeScript types
   components/                Forms (client components) and display pieces
 ```

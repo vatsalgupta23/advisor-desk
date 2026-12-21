@@ -294,3 +294,16 @@ legend { font-size: var(--step--1); font-weight: 500; color: var(--ink-soft); ma
 .row-actions { display: flex; gap: 0.75rem; justify-content: flex-end; }
 .edit-input { width: 7rem; font: inherit; text-align: right; }
 .edit-error { margin: 0.25rem 0 0; font-size: var(--step--1); }
+
+/* ---------- Founder what-if ---------- */
+
+.whatif { margin-top: 1rem; background: var(--surface); border: 1px solid var(--rule); border-radius: 8px; padding: 1.25rem 1.5rem; }
+.whatif-sliders { display: grid; grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr)); gap: 1.25rem; margin: 1rem 0; }
+.whatif-slider input[type='range'] { width: 100%; accent-color: var(--teal); padding: 0; }
+.whatif-value { margin: 0.25rem 0 0; font-weight: 600; font-variant-numeric: tabular-nums; }
+.whatif-value .muted { font-weight: 400; font-size: var(--step--1); margin-left: 0.5rem; }
+.whatif-results dd { display: flex; flex-direction: column; }
+.whatif-delta { font-size: var(--step--1); font-weight: 500; color: var(--ink-soft); }
+.whatif-delta.pos { color: var(--gain, var(--teal)); }
+.whatif-delta.neg { color: var(--loss); }
+.whatif button { margin-top: 0.5rem; }

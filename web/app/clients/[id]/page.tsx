@@ -6,6 +6,7 @@ import { money, signedMoney, signedPct, tone } from '@/lib/format';
 import { AllocationStrip } from '@/components/AllocationStrip';
 import { AddHoldingForm } from '@/components/AddHoldingForm';
 import { FounderPanel } from '@/components/FounderPanel';
+import { WhatIfPanel } from '@/components/WhatIfPanel';
 import { FounderForm } from '@/components/FounderForm';
 import { HoldingsTable } from '@/components/HoldingsTable';
 
@@ -56,7 +57,12 @@ export default async function ClientPage({ params }: { params: Promise<{ id: str
         <AddHoldingForm clientId={client.id} />
       </section>
 
-      {client.founderProfile && <FounderPanel profile={client.founderProfile} />}
+      {client.founderProfile && (
+        <>
+          <FounderPanel profile={client.founderProfile} />
+          <WhatIfPanel profile={client.founderProfile} liquidValue={p.totalMarketValue} />
+        </>
+      )}
 
       <section aria-labelledby="founder-form-heading">
         <details className="disclosure">
