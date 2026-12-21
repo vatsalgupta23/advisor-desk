@@ -1,11 +1,11 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import DataLoader from 'dataloader';
 import { DataSource, EntityManager, In, Repository } from 'typeorm';
 import { Holding } from './holding.entity';
 import { AddHoldingInput } from './dto/add-holding.input';
 import { UpdateHoldingInput } from './dto/update-holding.input';
-import { mergeLots } from './holding-limits';
+import { mergeLots, mergedLimitError } from './holding-limits';
 import { lockOwnedClient } from '../clients/clients.service';
 
 @Injectable()
@@ -24,7 +24,9 @@ export class HoldingsService {
    */
   createLoader(): DataLoader<string, Holding[]> {
     return new DataLoader(async (clientIds: readonly string[]) => {
-      const rows = await this.repo.find({ where: { clientId: In([...clientIds]) } });
+      const rows = await this.repo.find({
+        where: { clientId: In([...clientIds]) },
+      });
       // DataLoader requires results in the same order as the keys.
       return clientIds.map((id) => rows.filter((h) => h.clientId === id));
     });
@@ -40,10 +42,15 @@ export class HoldingsService {
     return this.dataSource.transaction(async (manager) => {
       await lockOwnedClient(manager, advisorId, input.clientId);
       const repo = manager.getRepository(Holding);
-      const existing = await repo.findOne({ where: { clientId: input.clientId, ticker } });
+      const existing = await repo.findOne({
+        where: { clientId: input.clientId, ticker },
+      });
 
       if (existing) {
-        Object.assign(existing, mergeLots(existing, input));
+        const merged = mergeLots(existing, input);
+        const tooBig = mergedLimitError(ticker, merged);
+        if (tooBig) throw new BadRequestException(tooBig);
+        Object.assign(existing, merged);
         return repo.save(existing);
       }
       return repo.save(repo.create({ ...input, ticker }));
@@ -68,10 +75,18 @@ export class HoldingsService {
       const ticker = row.ticker.toUpperCase();
       const held = byTicker.get(ticker);
       if (held) {
-        Object.assign(held, mergeLots(held, row));
+        const merged = mergeLots(held, row);
+        const tooBig = mergedLimitError(ticker, merged);
+        if (tooBig) throw new BadRequestException(tooBig);
+        Object.assign(held, merged);
         touched.add(held);
       } else {
-        const created = repo.create({ clientId, ticker, shares: row.shares, costBasisPerShare: row.costBasisPerShare });
+        const created = repo.create({
+          clientId,
+          ticker,
+          shares: row.shares,
+          costBasisPerShare: row.costBasisPerShare,
+        });
         byTicker.set(ticker, created);
         touched.add(created);
       }

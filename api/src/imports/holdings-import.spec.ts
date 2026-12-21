@@ -4,7 +4,13 @@ describe('validateHoldingsCsv', () => {
   it('accepts a clean file', () => {
     const r = validateHoldingsCsv('ticker,shares,cost_per_share\nAAPL,10,150.5\nvti,2.5,200\n');
     expect(r).toMatchObject({ validCount: 2, errorCount: 0, fileError: null });
-    expect(r.rows[1]).toMatchObject({ line: 3, ticker: 'VTI', shares: 2.5, costBasisPerShare: 200, error: null });
+    expect(r.rows[1]).toMatchObject({
+      line: 3,
+      ticker: 'VTI',
+      shares: 2.5,
+      costBasisPerShare: 200,
+      error: null,
+    });
   });
 
   it('handles a BOM, CRLF, any header case and order, alternate cost names and extra columns', () => {
@@ -12,7 +18,14 @@ describe('validateHoldingsCsv', () => {
     const r = validateHoldingsCsv(csv);
     expect(r.fileError).toBeNull();
     expect(r.rows).toEqual([
-      { line: 2, ticker: 'AAPL', shares: 10, costBasisPerShare: 150, error: null, note: null },
+      {
+        line: 2,
+        ticker: 'AAPL',
+        shares: 10,
+        costBasisPerShare: 150,
+        error: null,
+        note: null,
+      },
     ]);
     expect(validateHoldingsCsv('ticker,shares,costBasisPerShare\nA,1,1').validCount).toBe(1);
   });
@@ -77,8 +90,54 @@ describe('validateHoldingsCsv', () => {
     expect(r.errorCount).toBe(0);
     expect(r.rows.map((x) => x.note)).toEqual([
       null,
-      'Combined with line 2 at an average cost.',
-      'Combined with line 2 at an average cost.',
+      'Combined with row 2 at an average cost.',
+      'Combined with row 2 at an average cost.',
     ]);
+  });
+
+  it('skips rows that are empty or only whitespace, and they do not count toward the row limit', () => {
+    const csv = 'ticker,shares,cost_per_share\r\nAAPL,1,1\r\n,,\r\n   \r\n" ",,\r\n , ,\r\n,,\r\n';
+    expect(validateHoldingsCsv(csv)).toMatchObject({
+      validCount: 1,
+      errorCount: 0,
+      fileError: null,
+    });
+    const many = Array.from({ length: MAX_CSV_ROWS }, () => 'AAPL,1,1').join('\n') + '\n' + ',,\n'.repeat(50);
+    expect(validateHoldingsCsv(`ticker,shares,cost_per_share\n${many}`)).toMatchObject({
+      validCount: MAX_CSV_ROWS,
+      fileError: null,
+    });
+  });
+
+  it('a file of only empty rows has no holdings', () => {
+    expect(validateHoldingsCsv('ticker,shares,cost_per_share\n,,\n').fileError).toMatch(/no holdings/);
+  });
+
+  it('numbers rows as a spreadsheet does, even after a quoted multi-line value', () => {
+    const csv = 'ticker,shares,cost_per_share,note\nAAPL,1,1,"two\nlines"\n\nBAD1,1,1,\n';
+    const r = validateHoldingsCsv(csv);
+    expect(r.rows.map((x) => x.line)).toEqual([2, 4]);
+    expect(r.rows[1].error).toMatch(/BAD1/);
+  });
+
+  it('says "too large" for digit strings that overflow', () => {
+    const r = validateHoldingsCsv(`ticker,shares,cost_per_share\nAAPL,${'9'.repeat(400)},1\nMSFT,1,${'9'.repeat(400)}`);
+    expect(r.rows[0].error).toMatch(/Shares is too large/);
+    expect(r.rows[1].error).toMatch(/Cost per share is too large/);
+  });
+
+  it('truncates raw values echoed in messages and in the ticker field', () => {
+    const long = 'A'.repeat(30);
+    const r = validateHoldingsCsv(`ticker,shares,cost_per_share\n${long},${'1x'.repeat(30)},1`);
+    expect(r.rows[0].ticker).toBe('A'.repeat(20) + '�');
+    expect(r.rows[0].error).toContain(`"${'A'.repeat(20)}�"`);
+    expect(r.rows[0].error).toContain(`"${'1x'.repeat(10)}�"`);
+  });
+
+  it('flags a repeated ticker whose combined shares would pass the limit', () => {
+    const r = validateHoldingsCsv('ticker,shares,cost_per_share\nAAPL,600000000000,1\naapl,600000000000,1\nMSFT,1,1');
+    expect(r.rows[0].error).toBeNull();
+    expect(r.rows[1].error).toMatch(/AAPL.*combined.*too large/i);
+    expect(r).toMatchObject({ validCount: 2, errorCount: 1 });
   });
 });

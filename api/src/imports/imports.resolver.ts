@@ -22,7 +22,9 @@ class ImportArgs {
   clientId: string;
 
   @Field(() => String)
-  @MaxLength(MAX_CSV_CHARS, { message: `csv must be at most ${MAX_CSV_CHARS} characters` })
+  @MaxLength(MAX_CSV_CHARS, {
+    message: `csv must be at most ${MAX_CSV_CHARS} characters`,
+  })
   csv: string;
 }
 
@@ -35,7 +37,9 @@ export class ImportsResolver {
 
   /** Validates only; writes nothing. A client the caller does not own is NOT_FOUND. */
   @Throttle({ default: { limit: 10, ttl: 60_000 } })
-  @Mutation(() => ImportPreview, { description: 'Check a holdings CSV without saving anything' })
+  @Mutation(() => ImportPreview, {
+    description: 'Check a holdings CSV without saving anything',
+  })
   async previewHoldingsImport(
     @CurrentAdvisor() advisor: Advisor,
     @Args() { clientId, csv }: ImportArgs,
@@ -47,7 +51,9 @@ export class ImportsResolver {
 
   /** Re-validates server-side, then writes every row in one transaction, or nothing. */
   @Throttle({ default: { limit: 10, ttl: 60_000 } })
-  @Mutation(() => ImportResult, { description: 'Import a holdings CSV. Nothing is saved if any row has an error' })
+  @Mutation(() => ImportResult, {
+    description: 'Import a holdings CSV. Nothing is saved if any row has an error',
+  })
   async importHoldings(
     @CurrentAdvisor() advisor: Advisor,
     @Args() { clientId, csv }: ImportArgs,
@@ -59,7 +65,11 @@ export class ImportsResolver {
       const imported = await this.holdings.addMany(
         manager,
         clientId,
-        result.rows.map((r) => ({ ticker: r.ticker, shares: r.shares as number, costBasisPerShare: r.costBasisPerShare as number })),
+        result.rows.map((r) => ({
+          ticker: r.ticker,
+          shares: r.shares as number,
+          costBasisPerShare: r.costBasisPerShare as number,
+        })),
       );
       return { imported };
     });
@@ -74,7 +84,5 @@ function assertImportable(result: HoldingsCsvResult): void {
     .slice(0, MAX_LISTED_ERRORS)
     .map((r) => `Row ${r.line}: ${r.error}`);
   const more = result.errorCount - listed.length;
-  throw new BadRequestException(
-    `Nothing was imported. ${listed.join(' ')}${more > 0 ? ` And ${more} more.` : ''}`,
-  );
+  throw new BadRequestException(`Nothing was imported. ${listed.join(' ')}${more > 0 ? ` And ${more} more.` : ''}`);
 }

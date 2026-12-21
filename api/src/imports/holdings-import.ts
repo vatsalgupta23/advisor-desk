@@ -1,4 +1,10 @@
-import { MAX_COST_PER_SHARE, MAX_SHARES, TICKER_PATTERN } from '../holdings/holding-limits';
+import {
+  MAX_COST_PER_SHARE,
+  MAX_SHARES,
+  TICKER_PATTERN,
+  mergeLots,
+  mergedLimitError,
+} from '../holdings/holding-limits';
 import { CsvError, parseCsvRecords } from './csv';
 
 export const MAX_CSV_CHARS = 100_000;
@@ -31,15 +37,27 @@ const COLUMN_NAMES: Record<'ticker' | 'shares' | 'cost', string[]> = {
 
 const NUMBER = /^\d+(\.\d+)?$/;
 
-const fileFailure = (fileError: string): HoldingsCsvResult => ({ rows: [], validCount: 0, errorCount: 0, fileError });
+const fileFailure = (fileError: string): HoldingsCsvResult => ({
+  rows: [],
+  validCount: 0,
+  errorCount: 0,
+  fileError,
+});
+
+/** Raw values echoed back are cut so a huge cell cannot flood a message. */
+const clip = (text: string): string => (text.length > 20 ? `${text.slice(0, 20)}�` : text);
 
 function parseAmount(raw: string, label: string, max: number): { value: number | null; error: string | null } {
   const text = raw.trim();
   if (text === '') return { value: null, error: `${label} is empty.` };
-  if (!NUMBER.test(text)) return { value: null, error: `${label} "${text}" is not a plain positive number.` };
+  if (!NUMBER.test(text))
+    return {
+      value: null,
+      error: `${label} "${clip(text)}" is not a plain positive number.`,
+    };
   const value = Number(text);
-  if (!Number.isFinite(value) || value <= 0) return { value: null, error: `${label} must be more than 0.` };
-  if (value > max) return { value: null, error: `${label} is too large.` };
+  if (!Number.isFinite(value) || value > max) return { value: null, error: `${label} is too large.` };
+  if (value <= 0) return { value: null, error: `${label} must be more than 0.` };
   return { value, error: null };
 }
 
@@ -55,15 +73,21 @@ export function validateHoldingsCsv(text: string): HoldingsCsvResult {
     if (e instanceof CsvError) return fileFailure(e.message);
     throw e;
   }
-  if (records.length === 0) return fileFailure('The file is empty. Add a header row and at least one holding.');
+  if (records.every((r) => r.blank)) return fileFailure('The file is empty. Add a header row and at least one holding.');
 
-  const [header, ...data] = records;
+  const [header, ...allData] = records;
+  // Spreadsheets leave rows like ",," at the end. Drop them, but keep their row numbers for the rest.
+  const data = allData.filter((r) => !r.fields.every((f) => f.trim() === ''));
   const names = header.fields.map((f) => f.trim().toLowerCase());
   const indexOf = (key: keyof typeof COLUMN_NAMES): number | 'duplicate' | -1 => {
     const hits = names.flatMap((n, i) => (COLUMN_NAMES[key].includes(n) ? [i] : []));
     return hits.length > 1 ? 'duplicate' : (hits[0] ?? -1);
   };
-  const cols = { ticker: indexOf('ticker'), shares: indexOf('shares'), cost: indexOf('cost') };
+  const cols = {
+    ticker: indexOf('ticker'),
+    shares: indexOf('shares'),
+    cost: indexOf('cost'),
+  };
   const missing = [
     cols.ticker === -1 ? 'ticker' : null,
     cols.shares === -1 ? 'shares' : null,
@@ -81,6 +105,7 @@ export function validateHoldingsCsv(text: string): HoldingsCsvResult {
   }
 
   const firstLine = new Map<string, number>();
+  const totals = new Map<string, { shares: number; costBasisPerShare: number }>();
   const rows: ImportRow[] = data.map((rec) => {
     const rawTicker = (rec.fields[cols.ticker as number] ?? '').trim();
     const ticker = rawTicker.toUpperCase();
@@ -89,9 +114,7 @@ export function validateHoldingsCsv(text: string): HoldingsCsvResult {
     const problems: string[] = [];
     if (!TICKER_PATTERN.test(rawTicker)) {
       problems.push(
-        rawTicker === ''
-          ? 'Ticker is empty.'
-          : `Ticker "${rawTicker.slice(0, 20)}" must be 1-10 letters, e.g. AAPL or BRK.B.`,
+        rawTicker === '' ? 'Ticker is empty.' : `Ticker "${clip(rawTicker)}" must be 1-10 letters, e.g. AAPL or BRK.B.`,
       );
     }
     if (shares.error) problems.push(shares.error);
@@ -99,13 +122,27 @@ export function validateHoldingsCsv(text: string): HoldingsCsvResult {
 
     let note: string | null = null;
     if (problems.length === 0) {
+      const lot = {
+        shares: shares.value as number,
+        costBasisPerShare: cost.value as number,
+      };
       const earlier = firstLine.get(ticker);
-      if (earlier === undefined) firstLine.set(ticker, rec.line);
-      else note = `Combined with line ${earlier} at an average cost.`;
+      if (earlier === undefined) {
+        firstLine.set(ticker, rec.row);
+        totals.set(ticker, lot);
+      } else {
+        const merged = mergeLots(totals.get(ticker) as typeof lot, lot);
+        const tooBig = mergedLimitError(ticker, merged);
+        if (tooBig) problems.push(tooBig);
+        else {
+          totals.set(ticker, merged);
+          note = `Combined with row ${earlier} at an average cost.`;
+        }
+      }
     }
     return {
-      line: rec.line,
-      ticker,
+      line: rec.row,
+      ticker: clip(ticker),
       shares: shares.value,
       costBasisPerShare: cost.value,
       error: problems.length > 0 ? problems.join(' ') : null,
@@ -113,5 +150,10 @@ export function validateHoldingsCsv(text: string): HoldingsCsvResult {
     };
   });
   const errorCount = rows.filter((r) => r.error !== null).length;
-  return { rows, validCount: rows.length - errorCount, errorCount, fileError: null };
+  return {
+    rows,
+    validCount: rows.length - errorCount,
+    errorCount,
+    fileError: null,
+  };
 }
