@@ -44,8 +44,7 @@ const fileFailure = (fileError: string): HoldingsCsvResult => ({
   fileError,
 });
 
-/** Raw values echoed back are cut so a huge cell cannot flood a message. */
-/** Code points, so an emoji is never cut in half. */
+/** Raw values echoed back are cut so a huge cell cannot flood a message. Counts code points, so an emoji is never cut in half. */
 const chars = (text: string): string[] => Array.from(text);
 const clip = (text: string): string => (chars(text).length > 20 ? `${chars(text).slice(0, 20).join('')}\u2026` : text);
 
@@ -99,10 +98,10 @@ export function validateHoldingsCsv(text: string): HoldingsCsvResult {
     cols.cost === -1 ? 'cost_per_share' : null,
   ].filter((m): m is string => m !== null);
   if (missing.length > 0) {
-    return fileFailure(`Row 1 is missing the column${missing.length > 1 ? 's' : ''}: ${missing.join(', ')}.`);
+    return fileFailure(`Row ${header.row} is missing the column${missing.length > 1 ? 's' : ''}: ${missing.join(', ')}.`);
   }
   if (cols.ticker === 'duplicate' || cols.shares === 'duplicate' || cols.cost === 'duplicate') {
-    return fileFailure('Row 1 has the same column more than once.');
+    return fileFailure(`Row ${header.row} has the same column more than once.`);
   }
   if (data.length === 0) return fileFailure('The file has a header but no holdings.');
   if (data.length > MAX_CSV_ROWS) {

@@ -1,5 +1,6 @@
 import type { INestApplication } from '@nestjs/common';
 import { DataSource } from 'typeorm';
+import { PriceService, PriceSource, type Quote } from '../src/pricing/price.service';
 import { SnapshotsService, todayUtc } from '../src/snapshots/snapshots.service';
 import { createTestApp, resetDatabase, type Gql, type GqlResult } from './setup';
 
@@ -122,5 +123,69 @@ describe('portfolio snapshots (e2e)', () => {
     expect(await rows()).toHaveLength(1);
     await ds.query(`DELETE FROM "client" WHERE id = $1`, [clientA]);
     expect(await rows()).toHaveLength(0);
+  });
+});
+
+describe('portfolio snapshots, live price key and mid-run deletes (e2e)', () => {
+  let app: INestApplication;
+  let gql: Gql;
+  let ds: DataSource;
+  let snapshots: SnapshotsService;
+  let prices: PriceService;
+  let token: string;
+  const clients: string[] = [];
+
+  const quote = (ticker: string, source: PriceSource): Quote => ({ ticker, price: 100, source, fetchedAt: new Date() });
+  const sourceFor = (map: Record<string, PriceSource>) =>
+    jest.spyOn(prices, 'getQuotes').mockImplementation(async (tickers: string[]) =>
+      new Map(tickers.map((t) => [t.toUpperCase(), quote(t.toUpperCase(), map[t.toUpperCase()] ?? PriceSource.LIVE)])),
+    );
+  const count = async (): Promise<number> => (await ds.query(`SELECT 1 FROM "portfolio_snapshot"`)).length;
+
+  beforeAll(async () => {
+    ({ app, gql } = await createTestApp({ TRUST_PROXY: 'true', DEMO_MODE: 'false', FMP_API_KEY: 'test-key' }));
+    ds = app.get(DataSource);
+    snapshots = app.get(SnapshotsService);
+    prices = app.get(PriceService, { strict: false });
+  });
+  afterAll(async () => app?.close());
+  afterEach(() => jest.restoreAllMocks());
+  beforeEach(async () => {
+    await resetDatabase();
+    clients.length = 0;
+    token = (
+      await gql(SIGN_UP, { input: { email: 'live@example.com', name: 'Live Advisor', password: PASSWORD } }, undefined, {
+        'X-Forwarded-For': '10.7.1.1',
+      })
+    ).data.signUp.token;
+    for (const [i, ticker] of ['AAPL', 'MSFT'].entries()) {
+      const id = (await gql(CREATE_CLIENT, { input: { name: `Client ${i}`, email: `c${i}@example.com` } }, token)).data
+        .createClient.id;
+      await gql(ADD_HOLDING, { input: { clientId: id, ticker, shares: 10, costBasisPerShare: 100 } }, token);
+      clients.push(id);
+    }
+  });
+
+  it('with a live key, skips a client priced from the demo fallback and records live and stale ones', async () => {
+    sourceFor({ AAPL: PriceSource.DEMO, MSFT: PriceSource.STALE });
+    expect(await snapshots.snapshotAll(todayUtc())).toBe(1);
+    const saved = await ds.query(`SELECT "clientId" FROM "portfolio_snapshot"`);
+    expect(saved).toEqual([{ clientId: clients[1] }]);
+  });
+
+  it('with a live key and live prices, records every client', async () => {
+    sourceFor({});
+    expect(await snapshots.snapshotAll(todayUtc())).toBe(2);
+  });
+
+  it('a client deleted mid-run is skipped and the other clients are still recorded', async () => {
+    const spy = sourceFor({});
+    const priced = spy.getMockImplementation()!;
+    spy.mockImplementation(async (tickers: string[]) => {
+      await ds.query(`DELETE FROM "client" WHERE "id" = $1`, [clients[0]]);
+      return priced(tickers);
+    });
+    expect(await snapshots.snapshotAll(todayUtc())).toBe(1);
+    expect(await count()).toBe(1);
   });
 });

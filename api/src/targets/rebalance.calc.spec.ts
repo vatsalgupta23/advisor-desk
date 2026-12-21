@@ -58,7 +58,7 @@ describe('rebalance', () => {
   });
 
   it('holds when drift is at least half a point but the trade is under one share', () => {
-    // 1 BRK @ 100000 + 100 VTI @ 1: total 100100. Target BRK 99.4% -> sell 0.6% of 100100 = 600.6 < 100000.
+    // 1 BRK @ 100000 + 100 VTI @ 1: total 100100. Target BRK 99.4% -> the gap is about 0.5% (99.9% held), a trade of about 500.6, which is under one BRK share (100000).
     const plan = rebalance([pos('BRK', 1, 100000), pos('VTI', 100, 1)], [
       { ticker: 'BRK', targetPct: 99.4 },
       { ticker: 'VTI', targetPct: 0.6 },

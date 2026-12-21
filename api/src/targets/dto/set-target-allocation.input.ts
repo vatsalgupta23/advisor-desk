@@ -2,9 +2,9 @@ import { Field, Float, ID, InputType } from '@nestjs/graphql';
 import { Type } from 'class-transformer';
 import {
   IsNumber,
-  IsPositive,
   IsUUID,
   Matches,
+  Min,
   Validate,
   ValidatorConstraint,
   type ValidatorConstraintInterface,
@@ -13,9 +13,9 @@ import {
   registerDecorator,
   type ValidationArguments,
 } from 'class-validator';
+import { TICKER_MESSAGE, TICKER_PATTERN } from '../../holdings/holding-limits';
 
 export const MAX_TARGET_ROWS = 50;
-export const TICKER_PATTERN = /^[A-Za-z.]{1,10}$/;
 
 /** Own check: class-validator's maxDecimalPlaces throws on tiny values like 1e-7. */
 @ValidatorConstraint({ name: 'atMostTwoDecimals' })
@@ -31,13 +31,13 @@ class AtMostTwoDecimals implements ValidatorConstraintInterface {
 @InputType()
 export class TargetRowInput {
   @Field()
-  @Matches(TICKER_PATTERN, { message: 'ticker must be 1-10 letters, e.g. AAPL or BRK.B' })
+  @Matches(TICKER_PATTERN, { message: TICKER_MESSAGE })
   ticker: string;
 
   @Field(() => Float)
   @IsNumber({ allowNaN: false, allowInfinity: false })
   @Validate(AtMostTwoDecimals)
-  @IsPositive({ message: 'targetPct must be more than 0' })
+  @Min(0.01, { message: 'targetPct must be at least 0.01' })
   @Max(100, { message: 'targetPct cannot be more than 100' })
   targetPct: number;
 }

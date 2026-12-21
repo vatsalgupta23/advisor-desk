@@ -119,6 +119,9 @@ describe('target allocation (e2e)', () => {
     expect(code(await set([{ ticker: 'AAPL', targetPct: 100.5 }]))).toBe('BAD_USER_INPUT');
     expect(code(await set([{ ticker: 'AAPL', targetPct: 99.999 }]))).toBe('BAD_USER_INPUT');
     expect(code(await set([{ ticker: 'AAPL', targetPct: 1e-7 }]))).toBe('BAD_USER_INPUT');
+    expect(
+      code(await set([{ ticker: 'AAPL', targetPct: 99.99 }, { ticker: 'VTI', targetPct: 0.01 }, { ticker: 'BND', targetPct: 1e-12 }])),
+    ).toBe('BAD_USER_INPUT');
   });
 
   it("another advisor's client is NOT_FOUND for set and for the fields", async () => {

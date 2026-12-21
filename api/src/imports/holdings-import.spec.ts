@@ -42,6 +42,13 @@ describe('validateHoldingsCsv', () => {
     expect(r.rows).toEqual([]);
   });
 
+  it('names the real header row when blank lines come first', () => {
+    expect(validateHoldingsCsv('\n\nticker,shares\nAAPL,1').fileError).toBe('Row 3 is missing the column: cost_per_share.');
+    expect(validateHoldingsCsv('\nticker,shares,shares,cost_per_share\nAAPL,1,1,1').fileError).toBe(
+      'Row 2 has the same column more than once.',
+    );
+  });
+
   it('reports a repeated column, an empty file, a header with no rows and an unclosed quote', () => {
     expect(validateHoldingsCsv('ticker,Ticker,shares,cost_per_share\nA,B,1,1').fileError).toMatch(/more than once/);
     expect(validateHoldingsCsv('\n\n').fileError).toMatch(/empty/);
@@ -154,7 +161,7 @@ describe('validateHoldingsCsv', () => {
     expect(r.validCount).toBe(1);
   });
 
-  it('accepts two lots at exactly the share limit cost', () => {
+  it('does not reject a merge on cost at the cost limit', () => {
     const r = validateHoldingsCsv('ticker,shares,cost_per_share\nAAPL,1,1000000000000\nAAPL,1,1000000000000');
     expect(r.errorCount).toBe(0);
   });
