@@ -41,6 +41,8 @@ type Client {
   id: ID!
   name: String!
   portfolio: PortfolioSummary!
+  rebalance: RebalancePlan
+  targetAllocation: [TargetAllocation!]!
   type: ClientType!
   valueHistory(days: Int! = 180): [ValuePoint!]!
 }
@@ -111,6 +113,7 @@ type Mutation {
   createClient(input: CreateClientInput!): Client!
   demoSignIn: AuthPayload!
   removeHolding(id: ID!): Boolean!
+  setTargetAllocation(input: SetTargetAllocationInput!): [TargetAllocation!]!
   signIn(input: SignInInput!): AuthPayload!
 
   """Ends the current session only."""
@@ -166,6 +169,39 @@ type Query {
   me: Advisor!
 }
 
+"""
+The trades that would bring a portfolio back to its target. Ignores taxes, fees and lots.
+"""
+type RebalancePlan {
+  """Largest absolute drift of any row, in percentage points"""
+  maxDriftPct: Float!
+  rows: [RebalanceRow!]!
+  totalValue: Float!
+}
+
+type RebalanceRow {
+  action: TradeAction!
+
+  """Share of the portfolio today, 0-100"""
+  currentPct: Float!
+
+  """Current minus target, in percentage points"""
+  driftPct: Float!
+  targetPct: Float!
+  ticker: String!
+
+  """Whole shares, rounded toward zero (a full sell uses the shares held)"""
+  tradeShares: Float!
+
+  """Target value minus current value; positive means buy"""
+  tradeValue: Float!
+}
+
+input SetTargetAllocationInput {
+  clientId: ID!
+  targets: [TargetRowInput!]!
+}
+
 input SignInInput {
   email: String!
   password: String!
@@ -181,6 +217,23 @@ input SignUpInput {
 type StockWeight {
   ticker: String!
   weightPct: Float!
+}
+
+type TargetAllocation {
+  id: ID!
+  targetPct: Float!
+  ticker: String!
+}
+
+input TargetRowInput {
+  targetPct: Float!
+  ticker: String!
+}
+
+enum TradeAction {
+  BUY
+  HOLD
+  SELL
 }
 
 input UpdateHoldingInput {

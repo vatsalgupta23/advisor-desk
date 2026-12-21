@@ -19,6 +19,7 @@ import { THROTTLE_ERROR_MESSAGE } from './common/throttle.config';
 import { AuthModule } from './auth/auth.module';
 import { AuthGuard } from './auth/auth.guard';
 import { SnapshotsModule } from './snapshots/snapshots.module';
+import { TargetsModule } from './targets/targets.module';
 
 @Module({
   imports: [
@@ -75,6 +76,7 @@ import { SnapshotsModule } from './snapshots/snapshots.module';
     ClientsModule,
     FoundersModule,
     SnapshotsModule,
+    TargetsModule,
   ],
   // Order matters: AuthGuard runs first so the advisor is on the context, then the rate limiter.
   providers: [

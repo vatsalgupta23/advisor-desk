@@ -64,5 +64,5 @@ export async function createTestApp(
 export async function resetDatabase(): Promise<void> {
   const [dataSource] = openDataSources;
   if (!dataSource) throw new Error('resetDatabase() needs an app from createTestApp()');
-  await dataSource.query('TRUNCATE "advisor", "session", "client", "holding", "founder_profile", "sign_in_attempt", "portfolio_snapshot" CASCADE');
+  await dataSource.query('TRUNCATE "advisor", "session", "client", "holding", "founder_profile", "sign_in_attempt", "portfolio_snapshot", "target_allocation" CASCADE');
 }
