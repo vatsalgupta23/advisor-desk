@@ -13,6 +13,21 @@ function without(errors: Record<number, string>, key: number) {
   return Object.fromEntries(Object.entries(errors).filter(([k]) => Number(k) !== key)) as Record<number, string>;
 }
 
+/**
+ * The page re-keys this component when the saved target changes, so a successful clear remounts it and any
+ * focus request held in the old instance is lost. This module-level flag survives the remount: it is set
+ * before the clear is sent and consumed once by the new instance, which focuses its first control.
+ */
+let focusOnNextMount = false;
+const requestFocusOnNextMount = (v: boolean) => {
+  focusOnNextMount = v;
+};
+const takeFocusOnNextMount = () => {
+  const v = focusOnNextMount;
+  focusOnNextMount = false;
+  return v;
+};
+
 const GENERIC_ERROR = 'Something went wrong. Please try again.';
 
 interface Row {
@@ -35,7 +50,12 @@ export function TargetAllocation({ clientId, saved, positions, plan }: Props) {
   const makeRow = (ticker = '', targetPct = ''): Row => ({ key: nextKey.current++, ticker, targetPct });
   const [rows, setRows] = useState<Row[]>(() => saved.map((s, i) => ({ key: i, ticker: s.ticker, targetPct: s.targetPct.toFixed(2) })));
   const [errors, setErrors] = useState<Record<number, string>>({}); // keyed by row key, not position
-  const [fillNote, setFillNote] = useState<string | null>(null);
+  const [fillNote, setFillNoteState] = useState<{ message: string; n: number } | null>(null);
+  const noteCount = useRef(0);
+  const setFillNote = (message: string | null) => {
+    noteCount.current += 1; // a new key re-announces an identical note
+    setFillNoteState(message ? { message, n: noteCount.current } : null);
+  };
   const tickerInputs = useRef(new Map<number, HTMLInputElement>());
   const addRowButton = useRef<HTMLButtonElement>(null);
   type FocusTarget = { type: 'row'; key: number } | { type: 'add' } | { type: 'clear' };
@@ -55,6 +75,12 @@ export function TargetAllocation({ clientId, saved, positions, plan }: Props) {
 
   // Moves focus after a render that added, removed or replaced elements.
   useEffect(() => {
+    if (takeFocusOnNextMount()) {
+      addRowButton.current?.focus(); // after a clear there are no rows, so Add row is the first control
+    }
+  }, []);
+
+  useEffect(() => {
     const t = focusTarget.current;
     if (!t) return;
     focusTarget.current = null;
@@ -64,6 +90,7 @@ export function TargetAllocation({ clientId, saved, positions, plan }: Props) {
   });
 
   const update = (key: number, patch: Partial<Row>) => {
+    setFillNote(null);
     setRows((rs) => rs.map((r) => (r.key === key ? { ...r, ...patch } : r)));
     setErrors((e) => {
       if (!(key in e)) return e;
@@ -71,6 +98,7 @@ export function TargetAllocation({ clientId, saved, positions, plan }: Props) {
     });
   };
   function removeRow(key: number) {
+    setFillNote(null);
     const i = rows.findIndex((r) => r.key === key);
     const next = rows[i + 1] ?? rows[i - 1];
     setRows((rs) => rs.filter((r) => r.key !== key));
@@ -80,6 +108,7 @@ export function TargetAllocation({ clientId, saved, positions, plan }: Props) {
     setFocusTarget(next ? { type: 'row', key: next.key } : { type: 'add' });
   }
   function addRow() {
+    setFillNote(null);
     const row = makeRow();
     setRows((rs) => [...rs, row]);
     setFocusTarget({ type: 'row', key: row.key });
@@ -108,6 +137,7 @@ export function TargetAllocation({ clientId, saved, positions, plan }: Props) {
   }
 
   async function save() {
+    setFillNote(null);
     const check = parseTargetRows(rows);
     if (!check.ok) {
       setErrors(Object.fromEntries(Object.entries(check.errors).map(([i, msg]) => [rows[Number(i)].key, msg])));
@@ -120,7 +150,10 @@ export function TargetAllocation({ clientId, saved, positions, plan }: Props) {
 
   async function clear() {
     setConfirmingClear(false);
-    if (await run([], 'Target cleared.')) {
+    requestFocusOnNextMount(true); // set before sending: the remount can happen before this call returns
+    const cleared = await run([], 'Target cleared.');
+    if (!cleared) requestFocusOnNextMount(false);
+    if (cleared) {
       setRows([]);
       setErrors({});
       setFillNote(null);
@@ -254,7 +287,7 @@ export function TargetAllocation({ clientId, saved, positions, plan }: Props) {
         </div>
 
         <p className="form-note" role="status">
-          {fillNote && <span>{fillNote} </span>}
+          {fillNote && <span key={`note-${fillNote.n}`}>{fillNote.message} </span>}
           {formError && (
             <span key={formError.n} className="form-error">
               {formError.message}

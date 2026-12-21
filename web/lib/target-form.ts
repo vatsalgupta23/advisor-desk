@@ -83,12 +83,16 @@ export interface FillResult {
  * Holdings that round to 0.00 are dropped, and only the 50 largest are kept, so the result can always be saved.
  */
 export function fillFromHoldings(positions: { ticker: string; weightPct: number }[]): FillResult {
-  const all = positions
-    .map((p) => ({ ticker: p.ticker, h: Math.round(p.weightPct * 100) }))
-    .filter((p) => p.h > 0)
-    .sort((a, b) => b.h - a.h); // stable: ties keep their original order
-  const truncated = all.length > MAX_TARGET_ROWS;
-  const kept = all.slice(0, MAX_TARGET_ROWS);
+  const ranked = positions
+    .map((p) => ({ ticker: p.ticker, w: p.weightPct }))
+    .filter((p) => Math.round(p.w * 100) > 0)
+    .sort((a, b) => b.w - a.w); // stable: ties keep their original order
+  const truncated = ranked.length > MAX_TARGET_ROWS;
+  const top = ranked.slice(0, MAX_TARGET_ROWS);
+  // When the tail is dropped, scale what is left back up to 100 so the remainder below is only rounding.
+  const sumW = top.reduce((s, p) => s + p.w, 0);
+  const scale = truncated && sumW > 0 ? 100 / sumW : 1;
+  const kept = top.map((p) => ({ ticker: p.ticker, h: Math.round(p.w * scale * 100) })).filter((p) => p.h > 0);
   if (kept.length === 0) return { rows: [], truncated: false };
   kept[0].h += 10000 - kept.reduce((s, p) => s + p.h, 0);
   // Show rows in the original holdings order.

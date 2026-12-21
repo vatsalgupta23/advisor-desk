@@ -112,6 +112,12 @@ describe('fillFromHoldings', () => {
     expect(rows.map((r) => r.ticker)).toContain(positions[7].ticker);
     expect(sum(rows)).toBe(10000);
     expect(parseTargetRows(rows).ok).toBe(true);
+    // Weights are scaled by 100 / (sum of the kept weights); only rounding is left over.
+    const keptSum = positions.filter((p) => rows.some((r) => r.ticker === p.ticker)).reduce((t, p) => t + p.weightPct, 0);
+    for (const r of rows) {
+      const scaled = (positions.find((p) => p.ticker === r.ticker)!.weightPct * 100) / keptSum;
+      expect(Number(r.targetPct) - scaled).toBeLessThanOrEqual(0.5);
+    }
   });
 });
 
