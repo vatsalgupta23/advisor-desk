@@ -1,5 +1,5 @@
 import type { INestApplication } from '@nestjs/common';
-import { DataSource } from 'typeorm';
+import { DataSource, type QueryRunner } from 'typeorm';
 import { createTestApp, resetDatabase, type Gql, type GqlResult } from './setup';
 
 const PASSWORD = 'correct horse battery staple';
@@ -140,6 +140,43 @@ describe('client notes and tasks (e2e)', () => {
     expect(still.data.client.notes).toHaveLength(1);
     expect(still.data.client.tasks).toHaveLength(1);
     expect(still.data.client.tasks[0].doneAt).toBeNull();
+  });
+
+  /** Holds the client row lock in the test, starts a mutation that waits on it, runs `work`, then commits. */
+  const withClientLocked = async (during: () => Promise<GqlResult>, work: (qr: QueryRunner) => Promise<void>) => {
+    const qr = app.get(DataSource).createQueryRunner();
+    await qr.connect();
+    await qr.startTransaction();
+    await qr.query(`SELECT 1 FROM "client" WHERE "id" = $1 FOR UPDATE`, [clientA]);
+    const pending = during();
+    await new Promise((r) => setTimeout(r, 400)); // let the mutation reach the lock
+    await work(qr);
+    await qr.commitTransaction();
+    await qr.release();
+    return pending;
+  };
+
+  it('a task deleted while setTaskDone waits on the lock is NOT_FOUND and is not re-created', async () => {
+    const id = (await addTask('Call', day(5))).data.addTask.id;
+    const r = await withClientLocked(
+      () => gql(SET_DONE, { id, done: true }, tokenA),
+      async (qr) => {
+        await qr.query(`DELETE FROM "client_task" WHERE "id" = $1`, [id]);
+      },
+    );
+    expect(code(r)).toBe('NOT_FOUND');
+    expect(await app.get(DataSource).query(`SELECT 1 FROM "client_task" WHERE "id" = $1`, [id])).toHaveLength(0);
+  });
+
+  it('a note deleted while deleteNote waits on the lock is NOT_FOUND', async () => {
+    const id = (await gql(ADD_NOTE, { clientId: clientA, body: 'x' }, tokenA)).data.addNote.id;
+    const r = await withClientLocked(
+      () => gql(DELETE_NOTE, { id }, tokenA),
+      async (qr) => {
+        await qr.query(`DELETE FROM "client_note" WHERE "id" = $1`, [id]);
+      },
+    );
+    expect(code(r)).toBe('NOT_FOUND');
   });
 
   it('the client list loads tasks and notes for all clients with one query each', async () => {

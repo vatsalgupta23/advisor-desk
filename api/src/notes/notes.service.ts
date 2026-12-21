@@ -63,8 +63,7 @@ export class NotesService {
 
   async deleteNote(advisorId: string, id: string): Promise<boolean> {
     return this.dataSource.transaction(async (manager) => {
-      const note = await this.ownedRow(manager, ClientNote, 'note', advisorId, id);
-      await lockOwnedClient(manager, advisorId, note.clientId);
+      await this.lockedRow(manager, ClientNote, 'note', advisorId, id);
       await manager.getRepository(ClientNote).delete({ id });
       return true;
     });
@@ -80,8 +79,7 @@ export class NotesService {
 
   async setTaskDone(advisorId: string, id: string, done: boolean): Promise<ClientTask> {
     return this.dataSource.transaction(async (manager) => {
-      const task = await this.ownedRow(manager, ClientTask, 'task', advisorId, id);
-      await lockOwnedClient(manager, advisorId, task.clientId);
+      const task = await this.lockedRow(manager, ClientTask, 'task', advisorId, id);
       const repo = manager.getRepository(ClientTask);
       task.doneAt = done ? (task.doneAt ?? new Date()) : null;
       return repo.save(task);
@@ -90,11 +88,27 @@ export class NotesService {
 
   async deleteTask(advisorId: string, id: string): Promise<boolean> {
     return this.dataSource.transaction(async (manager) => {
-      const task = await this.ownedRow(manager, ClientTask, 'task', advisorId, id);
-      await lockOwnedClient(manager, advisorId, task.clientId);
+      await this.lockedRow(manager, ClientTask, 'task', advisorId, id);
       await manager.getRepository(ClientTask).delete({ id });
       return true;
     });
+  }
+
+  /**
+   * The note/task with this id, read while holding its client's lock. The first read only finds the
+   * client; the row is read again after the lock is taken, so a delete that ran while this call waited
+   * is seen as NotFound instead of being saved back.
+   */
+  private async lockedRow<T extends ClientNote | ClientTask>(
+    manager: EntityManager,
+    entity: new () => T,
+    label: string,
+    advisorId: string,
+    id: string,
+  ): Promise<T> {
+    const first = await this.ownedRow(manager, entity, label, advisorId, id);
+    await lockOwnedClient(manager, advisorId, first.clientId);
+    return this.ownedRow(manager, entity, label, advisorId, id);
   }
 
   /** The note/task with this id, only if its client belongs to the advisor; otherwise NotFound. */

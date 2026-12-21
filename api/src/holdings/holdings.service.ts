@@ -42,8 +42,11 @@ export class HoldingsService {
     return this.dataSource.transaction(async (manager) => {
       await lockOwnedClient(manager, advisorId, input.clientId);
       const repo = manager.getRepository(Holding);
+      // Row lock: a concurrent update or remove of this holding finishes first, so the merge never
+      // overwrites it and a removed row is simply not found (no re-insert).
       const existing = await repo.findOne({
         where: { clientId: input.clientId, ticker },
+        lock: { mode: 'pessimistic_write' },
       });
 
       if (existing) {
@@ -69,7 +72,8 @@ export class HoldingsService {
   ): Promise<number> {
     const repo = manager.getRepository(Holding);
     const byTicker = new Map<string, Holding>();
-    for (const h of await repo.find({ where: { clientId } })) byTicker.set(h.ticker, h);
+    // Row locks on every holding of the client (see `add`): the merge below only UPDATEs rows it found.
+    for (const h of await repo.find({ where: { clientId }, lock: { mode: 'pessimistic_write' } })) byTicker.set(h.ticker, h);
     const touched = new Set<Holding>();
     for (const row of rows) {
       const ticker = row.ticker.toUpperCase();
