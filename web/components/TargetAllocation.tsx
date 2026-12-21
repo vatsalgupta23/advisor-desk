@@ -214,7 +214,7 @@ export function TargetAllocation({ clientId, saved, positions, plan }: Props) {
                       aria-describedby={err ? `target-err-${r.key}` : undefined}
                     />
                   </label>
-                  <label>
+                  <label className="target-pct-label">
                     <span className="visually-hidden">Target percent, row {i + 1}</span>
                     <input
                       value={r.targetPct}

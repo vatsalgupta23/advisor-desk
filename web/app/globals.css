@@ -340,7 +340,9 @@ legend { font-size: var(--step--1); font-weight: 500; color: var(--ink-soft); ma
 /* Follow-up tasks and notes */
 .task-list, .note-list { list-style: none; margin: 0 0 1rem; padding: 0; display: grid; gap: 0.5rem; }
 .task { display: flex; flex-wrap: wrap; align-items: center; gap: 0.75rem; padding: 0.5rem 0; border-bottom: 1px solid var(--line, #e5e5e5); }
-.task-check { display: flex; align-items: center; gap: 0.5rem; flex: 1 1 14rem; cursor: pointer; }
+.task-check { display: flex; flex-direction: row; align-items: center; text-align: left; gap: 0.5rem; flex: 1 1 14rem; cursor: pointer; }
+.task-check input[type="checkbox"] { flex: none; width: auto; margin: 0; }
+.target-pct-label { flex-direction: row; align-items: center; gap: 0.375rem; }
 .task-done .task-title { text-decoration: line-through; color: var(--ink-soft); }
 .task-due { font-size: var(--step--1); color: var(--ink-soft); font-variant-numeric: tabular-nums; }
 .inline-form .task-title-field { width: min(20rem, 100%); }
