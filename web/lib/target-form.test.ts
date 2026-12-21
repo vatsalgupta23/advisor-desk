@@ -130,7 +130,7 @@ describe('rawTotal', () => {
 
 describe('copy helpers', () => {
   it('formats the live total', () => {
-    expect(totalMessage(98.5)).toBe('Total 98.50 % — must be 100 %');
+    expect(totalMessage(98.5)).toBe('Total 98.50 % (must be 100 %)');
     expect(totalMessage(100)).toBe('Total 100.00 %');
   });
 

@@ -119,8 +119,8 @@ export function rawTotal(rows: TargetRowInput[]): number | null {
 
 export const totalMessage = (total: number | null) =>
   total === null
-    ? 'Total — must be 100 %'
-    : Math.round(total * 100) === 10000 ? `Total ${pct2(total)} %` : `Total ${pct2(total)} % — must be 100 %`;
+    ? 'Total must be 100 %'
+    : Math.round(total * 100) === 10000 ? `Total ${pct2(total)} %` : `Total ${pct2(total)} % (must be 100 %)`;
 
 export function tradeLabel(r: { action: 'BUY' | 'SELL' | 'HOLD'; tradeShares: number; tradeValue: number }): string {
   if (r.action === 'HOLD') return 'Hold';
