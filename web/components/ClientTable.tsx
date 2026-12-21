@@ -1,12 +1,13 @@
 'use client';
 
 import Link from 'next/link';
-import { usePathname, useRouter, useSearchParams } from 'next/navigation';
+import { usePathname, useSearchParams } from 'next/navigation';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { ClientListItem } from '@/lib/queries';
 import { money, signedPct, tone } from '@/lib/format';
 import {
   DEFAULT_STATE,
+  emptyStateMessage,
   MAX_QUERY,
   filterAndSort,
   nextSort,
@@ -24,26 +25,33 @@ const COLUMNS: { key: SortKey; label: string; numeric: boolean }[] = [
   { key: 'largest', label: 'Largest single stock', numeric: true },
 ];
 
-function Table({ clients, initial }: { clients: ClientListItem[]; initial: TableState }) {
-  const router = useRouter();
+function Table({ clients, initial, urlQs }: { clients: ClientListItem[]; initial: TableState; urlQs: string }) {
   const pathname = usePathname();
   const [state, setState] = useState<TableState>(initial);
-  const lastWritten = useRef(tableStateToParams(initial).toString());
+  const lastWritten = useRef(urlQs);
+  const searchRef = useRef<HTMLInputElement>(null);
+
+  // The URL changed by something other than this table (rail link, back or
+  // forward): take the new state from it. Our own writes match lastWritten.
+  useEffect(() => {
+    if (urlQs === lastWritten.current) return;
+    lastWritten.current = urlQs;
+    setState(parseTableState(new URLSearchParams(urlQs)));
+  }, [urlQs]);
 
   // Rows react to local state at once; the URL follows after a short pause so
-  // typing doesn't write a history entry (or a request) per keystroke.
+  // typing doesn't cost a history entry or a server render per keystroke.
   useEffect(() => {
     const qs = tableStateToParams(state).toString();
     if (qs === lastWritten.current) return;
     const id = setTimeout(() => {
       lastWritten.current = qs;
-      router.replace(qs ? `${pathname}?${qs}` : pathname, { scroll: false });
+      window.history.replaceState(null, '', qs ? `${pathname}?${qs}` : pathname);
     }, 250);
     return () => clearTimeout(id);
-  }, [state, router, pathname]);
+  }, [state, pathname]);
 
   const rows = useMemo(() => filterAndSort(clients, state), [clients, state]);
-  const filtered = state.query.trim() !== '' || state.type !== 'ALL';
 
   return (
     <>
@@ -52,6 +60,7 @@ function Table({ clients, initial }: { clients: ClientListItem[]; initial: Table
           <label htmlFor="client-search">Search clients</label>
           <input
             id="client-search"
+            ref={searchRef}
             type="search"
             value={state.query}
             maxLength={MAX_QUERY}
@@ -78,8 +87,11 @@ function Table({ clients, initial }: { clients: ClientListItem[]; initial: Table
 
       {rows.length === 0 ? (
         <div className="empty-filter">
-          <p>No clients match &ldquo;{state.query.trim()}&rdquo;{state.type !== 'ALL' ? ` among ${state.type === 'FOUNDER' ? 'founders' : 'individuals'}` : ''}.</p>
-          <button type="button" className="button button-secondary" onClick={() => setState({ ...DEFAULT_STATE })}>
+          <p>{emptyStateMessage(state)}</p>
+          <button type="button" className="button button-secondary" onClick={() => {
+              setState({ ...DEFAULT_STATE });
+              searchRef.current?.focus();
+            }}>
             Clear filters
           </button>
         </div>
@@ -122,13 +134,6 @@ function Table({ clients, initial }: { clients: ClientListItem[]; initial: Table
           </table>
         </div>
       )}
-      {filtered && rows.length > 0 && (
-        <p className="muted">
-          <button type="button" className="link-button" onClick={() => setState((s) => ({ ...DEFAULT_STATE, sort: s.sort, dir: s.dir }))}>
-            Clear filters
-          </button>
-        </p>
-      )}
     </>
   );
 }
@@ -136,10 +141,10 @@ function Table({ clients, initial }: { clients: ClientListItem[]; initial: Table
 /** Reads the initial state from the URL. Render inside <Suspense>. */
 export function ClientTable({ clients }: { clients: ClientListItem[] }) {
   const params = useSearchParams();
-  return <Table clients={clients} initial={parseTableState(params)} />;
+  return <Table clients={clients} initial={parseTableState(params)} urlQs={params.toString()} />;
 }
 
 /** Suspense fallback: the same table with default state. */
 export function ClientTableFallback({ clients }: { clients: ClientListItem[] }) {
-  return <Table clients={clients} initial={DEFAULT_STATE} />;
+  return <Table clients={clients} initial={DEFAULT_STATE} urlQs="" />;
 }

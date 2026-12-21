@@ -79,3 +79,11 @@ export function tableStateToParams(state: TableState): URLSearchParams {
   if (state.dir !== DEFAULT_STATE.dir) p.set('dir', state.dir);
   return p;
 }
+
+/** Copy for the empty state, by which filters are active. */
+export function emptyStateMessage(state: TableState): string {
+  const q = state.query.trim();
+  const noun = state.type === 'FOUNDER' ? 'founders' : state.type === 'INDIVIDUAL' ? 'individuals' : 'clients';
+  if (q !== '') return `No ${noun} match \u201c${q}\u201d.`;
+  return `No ${noun} to show.`;
+}

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { ClientListItem } from '@/lib/queries';
-import { DEFAULT_STATE, filterAndSort, nextSort, parseTableState, tableStateToParams, type TableState } from '@/lib/client-table';
+import { DEFAULT_STATE, emptyStateMessage, filterAndSort, nextSort, parseTableState, tableStateToParams, type TableState } from '@/lib/client-table';
 
 function c(name: string, o: { type?: 'INDIVIDUAL' | 'FOUNDER'; value?: number; gain?: number; weight?: number | null } = {}): ClientListItem {
   return {
@@ -109,5 +109,17 @@ describe('tableStateToParams', () => {
   it('round-trips', () => {
     const s = st({ query: 'a b', type: 'FOUNDER', sort: 'gain', dir: 'desc' });
     expect(parseTableState(tableStateToParams(s))).toEqual(s);
+  });
+});
+
+describe('emptyStateMessage', () => {
+  it('query only', () => expect(emptyStateMessage(st({ query: ' x ' }))).toBe('No clients match \u201cx\u201d.'));
+  it('query and type', () => {
+    expect(emptyStateMessage(st({ query: 'x', type: 'FOUNDER' }))).toBe('No founders match \u201cx\u201d.');
+    expect(emptyStateMessage(st({ query: 'x', type: 'INDIVIDUAL' }))).toBe('No individuals match \u201cx\u201d.');
+  });
+  it('type only', () => {
+    expect(emptyStateMessage(st({ type: 'FOUNDER' }))).toBe('No founders to show.');
+    expect(emptyStateMessage(st({ type: 'INDIVIDUAL' }))).toBe('No individuals to show.');
   });
 });
