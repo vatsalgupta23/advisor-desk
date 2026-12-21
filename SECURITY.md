@@ -46,4 +46,4 @@ The API's `package.json` uses npm `overrides` to force patched versions of two p
 
 ### Known accepted advisories
 
-Three moderate advisories remain in `typeorm`'s `glob` / `minimatch` dependencies. They are only fixed by TypeORM 1.x, which is a breaking upgrade. They sit in CLI/glob paths used to find migration and entity files from our own configuration, not in code that handles user input. Revisit when moving to TypeORM 1.x.
+None. The moderate `glob` / `minimatch` advisories that came with TypeORM 0.3 went away with the move to TypeORM 1.x.
