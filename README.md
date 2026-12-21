@@ -12,7 +12,8 @@ Built with the same stack as many modern fintech platforms:
 | API | NestJS 11, GraphQL (Apollo, code-first), class-validator, DataLoader |
 | Database | PostgreSQL 16 with TypeORM |
 | Market data | Financial Modeling Prep (FMP) API, with retries, caching and a demo fallback |
-| Tests | Jest (portfolio math, vesting math, price provider) |
+| Auth | Email and password accounts, HttpOnly session cookie, per-advisor data |
+| Tests | Jest (portfolio math, vesting math, price provider) plus end-to-end tests against a real Postgres |
 
 ## How it fits together
 
@@ -55,7 +56,7 @@ cd api
 npm install
 cp .env.example .env        # Windows: copy .env.example .env
 npm run migration:run       # creates the tables
-npm run seed                # adds 4 demo clients
+npm run seed                # adds the demo advisor and 4 sample clients
 npm run dev
 ```
 
@@ -70,7 +71,11 @@ cp .env.example .env.local  # Windows: copy .env.example .env.local
 npm run dev
 ```
 
-Open http://localhost:3000.
+Open http://localhost:3000. You'll land on the sign-in page.
+
+**Accounts and the demo.** Click **Create an account** to sign up with a name, email and a password of 12 to 128 characters. Each advisor sees only their own clients. `npm run seed` creates (or refreshes) only the demo advisor `demo@advisor-desk.app` and its 4 sample clients; it doesn't touch other accounts. The demo account has no password, and nobody can sign up with its email. After 10 sign-in attempts for one email within 15 minutes, that email is locked out of sign-in for the rest of the 15 minutes (a successful sign-in resets the count). To show the one-click **Try the demo** button, set `DEMO_MODE=true` in `api/.env` and restart the API. To put the demo back to its original data, run `npm run demo:reset` (from `api/`). It does the same as the seed. In production it refuses to run unless `DEMO_MODE=true`.
+
+If your local database already had clients before accounts existed, the migration moves them to a placeholder account (`legacy@advisor-desk.local`) that can't sign in. If you want a clean start, reset the local database with `docker compose down -v && docker compose up -d`, then run the migrations again. That deletes all local data.
 
 **4. Optional: live prices**
 
@@ -80,8 +85,17 @@ Get a free key at [financialmodelingprep.com](https://site.financialmodelingprep
 
 ```bash
 cd api
-npm test
+npm test             # unit tests
+npm run test:e2e     # end-to-end tests
 ```
+
+The end-to-end tests need `DATABASE_URL` set to a throwaway Postgres database. They **truncate every table**, so don't point them at data you want to keep. Example against the docker-compose database, after running the migrations:
+
+```bash
+DATABASE_URL=postgres://advisor:advisor@localhost:5433/advisor_desk npm run test:e2e
+```
+
+(On Windows PowerShell: `$env:DATABASE_URL="postgres://advisor:advisor@localhost:5433/advisor_desk"; npm run test:e2e`.)
 
 ## Try these in GraphiQL
 
@@ -133,7 +147,9 @@ api/src/
   pricing/                   FMP client: timeout, retry with backoff, cache, fallback
   founders/                  Founder profile, vesting/runway math, alerts
   common/                    Money column transformer, GraphQL error formatting
-  seed.ts                    Demo data
+  auth/                      Sign-up, sign-in, sessions, auth guard
+  demo/                      Demo advisor, seed data, reset script
+  seed.ts                    Creates or refreshes the demo advisor
   schema.gql                 Generated GraphQL schema (read-only, for reference)
 
 web/
@@ -146,13 +162,43 @@ web/
   components/                Forms (client components) and display pieces
 ```
 
+## Configuration
+
+API (`api/.env`, see `api/.env.example`):
+
+| Variable | Purpose |
+| --- | --- |
+| `DATABASE_URL` | Postgres connection string. Required in production. |
+| `SESSION_SECRET` | Signs session cookies. Required in production, at least 32 characters. A fixed dev-only value is used outside production. |
+| `DEMO_MODE` | `true` enables the one-click demo sign-in. Default `false`. |
+| `TRUST_PROXY` | `true` makes the API read the client IP from `X-Forwarded-For` for rate limiting. Default `false`. |
+| `CORS_ORIGINS` | Comma-separated browser origins allowed to call the API. |
+| `FMP_API_KEY` | Optional live prices. |
+
+Web (`web/.env.local`, see `web/.env.example`):
+
+| Variable | Purpose |
+| --- | --- |
+| `API_URL` | GraphQL endpoint of the API. |
+| `TRUST_PROXY_HEADERS` | `true` makes the web app forward the visitor IP to the API. Default `false`. |
+
+### Running in production
+
+- Serve the web app over **HTTPS**. Session cookies are `Secure` in production, so a plain-HTTP deploy on a non-localhost host can't sign in.
+- Recommended setup: put the web app behind a proxy or platform you control and set `TRUST_PROXY_HEADERS=true`. The web app then reads the visitor IP (the rightmost `X-Forwarded-For` entry, or `X-Real-IP` when that header is absent) and passes it to the API. Keep the API on a private network, reachable only from the web app, and set `TRUST_PROXY=true` there.
+- **The API must not be publicly reachable when `TRUST_PROXY=true`.** Anyone who can call it directly could forge `X-Forwarded-For` and dodge the rate limits.
+- Without `TRUST_PROXY_HEADERS`, every visitor shares one rate-limit bucket for sign-in, sign-up and demo sign-in, and production logs a warning. Signed-in requests are limited per advisor either way.
+- Rate limits per IP and per advisor are kept in memory by each API instance, so running several instances multiplies them. The per-account sign-in limit is stored in Postgres and shared.
+- Run `npm run migration:run`, `npm run seed` and `npm run demo:reset` (from `api/`) with the same environment as the API: `NODE_ENV=production`, `DATABASE_URL`, `SESSION_SECRET` and the rest. They validate the configuration the same way and refuse to start without it.
+- Demo: run `npm run seed` first (in production it needs `ALLOW_SEED_IN_PRODUCTION=true`), then turn on `DEMO_MODE=true`. Schedule `npm run demo:reset` (for example hourly) with your platform's cron.
+
 ## Security
 
 See [SECURITY.md](SECURITY.md) for how to report a vulnerability and for the current dependency notes.
 
 ## Known limits and next steps
 
-- No login yet. A real version needs auth and per-advisor access rules so advisors only see their own clients.
+- Password reset, multi-factor sign-in and email verification aren't built yet. See [SECURITY.md](SECURITY.md).
 - `Client.founderProfile` is loaded per client. It could use a DataLoader like holdings.
 - Prices are fetched one ticker at a time because the free FMP plan has no batch endpoint.
 - The fund list used to skip diversified ETFs in concentration checks is hard-coded. A data provider would supply it.

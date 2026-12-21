@@ -6,6 +6,8 @@ import { gql } from '@/lib/graphql';
 import { CLIENT_LIST, type ClientListItem } from '@/lib/queries';
 import { money } from '@/lib/format';
 import { RailLink } from '@/components/RailLink';
+import { SignOutButton } from '@/components/SignOutButton';
+import { lookupAdvisor } from '@/lib/auth';
 
 export const metadata: Metadata = {
   title: 'Advisor Desk',
@@ -24,6 +26,19 @@ async function loadClients(): Promise<{ clients: ClientListItem[]; error?: strin
 }
 
 export default async function RootLayout({ children }: { children: React.ReactNode }) {
+  const session = await lookupAdvisor();
+
+  // Signed out (sign-in and sign-up pages, or a rejected cookie): no client rail.
+  if (session.status === 'signed-out' || session.status === 'rejected') {
+    return (
+      <html lang="en" className={publicSans.variable}>
+        <body>
+          <main className="auth-shell">{children}</main>
+        </body>
+      </html>
+    );
+  }
+
   const { clients, error } = await loadClients();
 
   return (
@@ -32,13 +47,24 @@ export default async function RootLayout({ children }: { children: React.ReactNo
         <div className="desk">
           <nav className="rail" aria-label="Clients">
             <Link href="/" className="brand">Advisor Desk</Link>
+            <div className="rail-account">
+              {session.status === 'signed-in' ? (
+                <span className="rail-advisor">
+                  <span className="visually-hidden">Signed in as </span>
+                  {session.advisor.name}
+                </span>
+              ) : (
+                <span className="rail-error">{session.message}</span>
+              )}
+              <SignOutButton />
+            </div>
 
             <RailLink href="/">
               <span className="rail-name">Overview</span>
             </RailLink>
 
             <h2 className="rail-heading">Clients</h2>
-            {error && <p className="rail-error">{error}</p>}
+            {error && session.status === 'signed-in' && <p className="rail-error">{error}</p>}
             <ul className="rail-list">
               {clients.map((c) => (
                 <li key={c.id}>

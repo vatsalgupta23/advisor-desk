@@ -3,6 +3,7 @@ import { GraphQLFormattedError } from 'graphql';
 
 const CODE_BY_STATUS: Record<number, string> = {
   400: 'BAD_USER_INPUT',
+  401: 'UNAUTHENTICATED',
   404: 'NOT_FOUND',
   409: 'CONFLICT',
   429: 'TOO_MANY_REQUESTS',

@@ -9,10 +9,28 @@ input AddHoldingInput {
   ticker: String!
 }
 
+type Advisor {
+  email: String!
+  id: ID!
+  name: String!
+}
+
 enum AlertLevel {
   CRITICAL
   INFO
   WARNING
+}
+
+type AuthConfig {
+  demoEnabled: Boolean!
+}
+
+type AuthPayload {
+  advisor: Advisor!
+  expiresAt: DateTime!
+
+  """Session cookie value; the web app stores it in an HttpOnly cookie."""
+  token: String!
 }
 
 type Client {
@@ -90,7 +108,13 @@ type Holding {
 type Mutation {
   addHolding(input: AddHoldingInput!): Holding!
   createClient(input: CreateClientInput!): Client!
+  demoSignIn: AuthPayload!
   removeHolding(id: ID!): Boolean!
+  signIn(input: SignInInput!): AuthPayload!
+
+  """Ends the current session only."""
+  signOut: Boolean!
+  signUp(input: SignUpInput!): AuthPayload!
   upsertFounderProfile(input: UpsertFounderProfileInput!): FounderProfile!
 }
 
@@ -134,8 +158,21 @@ enum PriceSource {
 }
 
 type Query {
+  authConfig: AuthConfig!
   client(id: ID!): Client!
   clients: [Client!]!
+  me: Advisor!
+}
+
+input SignInInput {
+  email: String!
+  password: String!
+}
+
+input SignUpInput {
+  email: String!
+  name: String!
+  password: String!
 }
 
 """A single-company position (funds excluded)"""
