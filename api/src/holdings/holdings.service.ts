@@ -4,6 +4,7 @@ import DataLoader from 'dataloader';
 import { DataSource, In, Repository } from 'typeorm';
 import { Holding } from './holding.entity';
 import { AddHoldingInput } from './dto/add-holding.input';
+import { UpdateHoldingInput } from './dto/update-holding.input';
 import { lockOwnedClient } from '../clients/clients.service';
 
 @Injectable()
@@ -48,6 +49,27 @@ export class HoldingsService {
         return repo.save(existing);
       }
       return repo.save(repo.create({ ...input, ticker }));
+    });
+  }
+
+  /**
+   * Replaces a holding's shares and cost. One transaction: the holding row is locked (joined to its client,
+   * filtered by advisor) so a concurrent add/update on it waits instead of overwriting.
+   */
+  async update(advisorId: string, input: UpdateHoldingInput): Promise<Holding> {
+    return this.dataSource.transaction(async (manager) => {
+      const holding = await manager
+        .getRepository(Holding)
+        .createQueryBuilder('holding')
+        .innerJoin('holding.client', 'client')
+        .where('holding.id = :id', { id: input.id })
+        .andWhere('client.advisorId = :advisorId', { advisorId })
+        .setLock('pessimistic_write', undefined, ['holding'])
+        .getOne();
+      if (!holding) throw new NotFoundException(`Holding ${input.id} not found`);
+      holding.shares = input.shares;
+      holding.costBasisPerShare = input.costBasisPerShare;
+      return manager.getRepository(Holding).save(holding);
     });
   }
 

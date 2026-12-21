@@ -7,6 +7,7 @@ import { CreateClientInput } from './dto/create-client.input';
 import { Holding } from '../holdings/holding.entity';
 import { HoldingsService } from '../holdings/holdings.service';
 import { AddHoldingInput } from '../holdings/dto/add-holding.input';
+import { UpdateHoldingInput } from '../holdings/dto/update-holding.input';
 import { PortfolioSummary } from '../portfolio/portfolio.models';
 import { PortfolioService } from '../portfolio/portfolio.service';
 import { CurrentAdvisor } from '../auth/current-advisor.decorator';
@@ -49,6 +50,12 @@ export class ClientsResolver {
   @Mutation(() => Holding)
   addHolding(@CurrentAdvisor() advisor: Advisor, @Args('input') input: AddHoldingInput): Promise<Holding> {
     return this.holdingsService.add(advisor.id, input);
+  }
+
+  @Throttle({ default: { limit: 60, ttl: 60_000 } })
+  @Mutation(() => Holding)
+  updateHolding(@CurrentAdvisor() advisor: Advisor, @Args('input') input: UpdateHoldingInput): Promise<Holding> {
+    return this.holdingsService.update(advisor.id, input);
   }
 
   @Throttle({ default: { limit: 60, ttl: 60_000 } })
