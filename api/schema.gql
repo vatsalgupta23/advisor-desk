@@ -9,6 +9,12 @@ input AddHoldingInput {
   ticker: String!
 }
 
+input AddTaskInput {
+  clientId: ID!
+  dueDate: String!
+  title: String!
+}
+
 type Advisor {
   email: String!
   id: ID!
@@ -40,11 +46,28 @@ type Client {
   holdings: [Holding!]!
   id: ID!
   name: String!
+  notes(limit: Int! = 50): [ClientNote!]!
+  overdueTasks: [ClientTask!]!
   portfolio: PortfolioSummary!
   rebalance: RebalancePlan
   targetAllocation: [TargetAllocation!]!
+  tasks: [ClientTask!]!
   type: ClientType!
   valueHistory(days: Int! = 180): [ValuePoint!]!
+}
+
+type ClientNote {
+  body: String!
+  createdAt: DateTime!
+  id: ID!
+}
+
+type ClientTask {
+  createdAt: DateTime!
+  doneAt: DateTime
+  dueDate: String!
+  id: ID!
+  title: String!
 }
 
 enum ClientType {
@@ -110,10 +133,15 @@ type Holding {
 
 type Mutation {
   addHolding(input: AddHoldingInput!): Holding!
+  addNote(body: String!, clientId: ID!): ClientNote!
+  addTask(input: AddTaskInput!): ClientTask!
   createClient(input: CreateClientInput!): Client!
+  deleteNote(id: ID!): Boolean!
+  deleteTask(id: ID!): Boolean!
   demoSignIn: AuthPayload!
   removeHolding(id: ID!): Boolean!
   setTargetAllocation(input: SetTargetAllocationInput!): [TargetAllocation!]!
+  setTaskDone(done: Boolean!, id: ID!): ClientTask!
   signIn(input: SignInInput!): AuthPayload!
 
   """Ends the current session only."""

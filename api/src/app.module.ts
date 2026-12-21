@@ -21,6 +21,8 @@ import { AuthGuard } from './auth/auth.guard';
 import { SnapshotsModule } from './snapshots/snapshots.module';
 import { TargetsModule } from './targets/targets.module';
 import { TargetsService } from './targets/targets.service';
+import { NotesModule } from './notes/notes.module';
+import { NotesService } from './notes/notes.service';
 
 @Module({
   imports: [
@@ -49,9 +51,14 @@ import { TargetsService } from './targets/targets.service';
     // Code-first GraphQL: the schema is generated from the TypeScript decorators.
     GraphQLModule.forRootAsync<ApolloDriverConfig>({
       driver: ApolloDriver,
-      imports: [HoldingsModule, TargetsModule],
-      inject: [HoldingsService, TargetsService, ConfigService],
-      useFactory: (holdingsService: HoldingsService, targetsService: TargetsService, config: ConfigService) => {
+      imports: [HoldingsModule, TargetsModule, NotesModule],
+      inject: [HoldingsService, TargetsService, NotesService, ConfigService],
+      useFactory: (
+        holdingsService: HoldingsService,
+        targetsService: TargetsService,
+        notesService: NotesService,
+        config: ConfigService,
+      ) => {
         const isProd = config.get<string>('NODE_ENV') === 'production';
         return {
           // In dev the schema is written to disk so you can read it; in production it stays in memory.
@@ -70,6 +77,8 @@ import { TargetsService } from './targets/targets.service';
             loaders: {
               holdingsByClient: holdingsService.createLoader(),
               targetsByClient: targetsService.createLoader(),
+              notesByClient: notesService.createNotesLoader(),
+              tasksByClient: notesService.createTasksLoader(),
             },
           }),
         };
@@ -81,6 +90,7 @@ import { TargetsService } from './targets/targets.service';
     FoundersModule,
     SnapshotsModule,
     TargetsModule,
+    NotesModule,
   ],
   // Order matters: AuthGuard runs first so the advisor is on the context, then the rate limiter.
   providers: [
