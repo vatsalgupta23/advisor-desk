@@ -1,5 +1,6 @@
-import { notFound } from 'next/navigation';
-import { gql, GraphQLRequestError } from '@/lib/graphql';
+import { notFound, redirect } from 'next/navigation';
+import { gql, GraphQLRequestError, isUnauthenticated } from '@/lib/graphql';
+import { EXPIRED_SIGN_IN, requireAdvisor } from '@/lib/auth';
 import { CLIENT_DETAIL, type ClientDetail } from '@/lib/queries';
 import { count, money, price, signedMoney, signedPct, tone } from '@/lib/format';
 import { AllocationStrip } from '@/components/AllocationStrip';
@@ -13,11 +14,13 @@ const SOURCE_NOTE = { LIVE: '', CACHED: '', STALE: 'Last known price', DEMO: 'De
 // In Next.js 15+, route params arrive as a Promise.
 export default async function ClientPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
+  await requireAdvisor();
 
   let client: ClientDetail;
   try {
     ({ client } = await gql<{ client: ClientDetail }>(CLIENT_DETAIL, { id }));
   } catch (err) {
+    if (isUnauthenticated(err)) redirect(EXPIRED_SIGN_IN);
     if (err instanceof GraphQLRequestError && (err.code === 'NOT_FOUND' || err.code === 'BAD_USER_INPUT')) notFound();
     throw err;
   }

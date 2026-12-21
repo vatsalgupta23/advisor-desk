@@ -1,0 +1,99 @@
+import type { EntityManager } from 'typeorm';
+import { Advisor } from '../auth/advisor.entity';
+import { Session } from '../auth/session.entity';
+import { DEMO_ADVISOR_EMAIL } from '../auth/auth.service';
+import { Client, ClientType } from '../clients/client.entity';
+import { Holding } from '../holdings/holding.entity';
+import { FounderProfile } from '../founders/founder-profile.entity';
+
+/** A date N months before today, as YYYY-MM-DD, so the demo always looks current. */
+function monthsAgo(n: number, dayOffset = 0): string {
+  const d = new Date();
+  d.setUTCMonth(d.getUTCMonth() - n);
+  d.setUTCDate(d.getUTCDate() - dayOffset);
+  return d.toISOString().slice(0, 10);
+}
+
+/**
+ * Re-creates the demo advisor's data: two regular investors and two student founders.
+ * Touches only the demo advisor's own rows (its sessions and clients, which cascade to holdings
+ * and founder profiles); other advisors are never affected. The demo advisor never has a password.
+ * Pass a transaction manager to run inside an existing transaction; otherwise it opens its own.
+ */
+export async function seedDemoData(manager: EntityManager): Promise<Advisor> {
+  const run = async (m: EntityManager): Promise<Advisor> => {
+    const advisors = m.getRepository(Advisor);
+    let advisor = await advisors.findOneBy({ email: DEMO_ADVISOR_EMAIL });
+    if (!advisor) {
+      advisor = await advisors.save(advisors.create({ email: DEMO_ADVISOR_EMAIL, name: 'Demo Advisor', passwordHash: null }));
+    } else if (advisor.passwordHash !== null || advisor.name !== 'Demo Advisor') {
+      advisor.passwordHash = null;
+      advisor.name = 'Demo Advisor';
+      advisor = await advisors.save(advisor);
+    }
+    const advisorId = advisor.id;
+
+    await m.getRepository(Session).delete({ advisorId });
+    await m.getRepository(Client).delete({ advisorId });
+
+    const clients = m.getRepository(Client);
+    const holdings = m.getRepository(Holding);
+    const founders = m.getRepository(FounderProfile);
+
+    const add = async (
+      name: string,
+      email: string,
+      type: ClientType,
+      positions: [ticker: string, shares: number, cost: number][],
+    ) => {
+      const client = await clients.save(clients.create({ advisorId, name, email, type }));
+      await holdings.save(
+        positions.map(([ticker, shares, costBasisPerShare]) =>
+          holdings.create({ clientId: client.id, ticker, shares, costBasisPerShare }),
+        ),
+      );
+      return client;
+    };
+
+    await add('Margaret Chen', 'margaret.chen@example.com', ClientType.INDIVIDUAL, [
+      ['VTI', 420, 210.0], ['VXUS', 600, 58.2], ['BND', 900, 74.1], ['AAPL', 150, 142.0], ['JPM', 80, 160.5],
+    ]);
+
+    await add('David Okafor', 'david.okafor@example.com', ClientType.INDIVIDUAL, [
+      ['NVDA', 700, 41.0], ['MSFT', 60, 300.0], ['SPY', 40, 450.0],
+    ]);
+
+    const priya = await add('Priya Raman', 'priya@soilsense.example.com', ClientType.FOUNDER, [
+      ['VTI', 25, 260.0], ['BND', 30, 73.0],
+    ]);
+    await founders.save(founders.create({
+      clientId: priya.id,
+      companyName: 'SoilSense (student startup)',
+      totalShares: 4_000_000,
+      fairValuePerShare: 0.12,
+      vestingStartDate: monthsAgo(18),
+      cliffMonths: 12,
+      vestingMonths: 48,
+      filed83b: true,
+      companyCash: 140_000,
+      monthlyBurn: 28_000, // 5 months of runway -> warning
+    }));
+
+    const marcus = await add('Marcus Bell', 'marcus@courtside.example.com', ClientType.FOUNDER, []);
+    await founders.save(founders.create({
+      clientId: marcus.id,
+      companyName: 'Courtside Labs',
+      totalShares: 2_500_000,
+      fairValuePerShare: 0.02,
+      vestingStartDate: monthsAgo(0, 9), // incorporated 9 days ago
+      cliffMonths: 12,
+      vestingMonths: 48,
+      filed83b: false, // 83(b) window still open -> critical alert
+      companyCash: 50_000,
+      monthlyBurn: 0,
+    }));
+
+    return advisor;
+  };
+  return manager.queryRunner?.isTransactionActive ? run(manager) : manager.transaction(run);
+}

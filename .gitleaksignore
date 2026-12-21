@@ -1,0 +1,2 @@
+# Test-only value in a unit test, not a real secret (the line also carries gitleaks:allow).
+7180e12a4080936d027508a0a46800d9f25c687c:api/src/auth/session-token.spec.ts:generic-api-key:3

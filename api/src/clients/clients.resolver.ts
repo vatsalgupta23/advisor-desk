@@ -9,6 +9,8 @@ import { HoldingsService } from '../holdings/holdings.service';
 import { AddHoldingInput } from '../holdings/dto/add-holding.input';
 import { PortfolioSummary } from '../portfolio/portfolio.models';
 import { PortfolioService } from '../portfolio/portfolio.service';
+import { CurrentAdvisor } from '../auth/current-advisor.decorator';
+import type { Advisor } from '../auth/advisor.entity';
 import type { GqlContext } from '../graphql-context';
 
 /**
@@ -25,32 +27,37 @@ export class ClientsResolver {
   ) {}
 
   @Query(() => [Client], { name: 'clients' })
-  findClients(): Promise<Client[]> {
-    return this.clientsService.findAll();
+  findClients(@CurrentAdvisor() advisor: Advisor): Promise<Client[]> {
+    return this.clientsService.findAll(advisor.id);
   }
 
   @Query(() => Client, { name: 'client' })
-  findClient(@Args('id', { type: () => ID }, new ParseUUIDPipe()) id: string): Promise<Client> {
-    return this.clientsService.findOne(id);
+  findClient(
+    @CurrentAdvisor() advisor: Advisor,
+    @Args('id', { type: () => ID }, new ParseUUIDPipe()) id: string,
+  ): Promise<Client> {
+    return this.clientsService.findOne(advisor.id, id);
   }
 
   @Throttle({ default: { limit: 60, ttl: 60_000 } })
   @Mutation(() => Client)
-  createClient(@Args('input') input: CreateClientInput): Promise<Client> {
-    return this.clientsService.create(input);
+  createClient(@CurrentAdvisor() advisor: Advisor, @Args('input') input: CreateClientInput): Promise<Client> {
+    return this.clientsService.create(advisor.id, input);
   }
 
   @Throttle({ default: { limit: 60, ttl: 60_000 } })
   @Mutation(() => Holding)
-  async addHolding(@Args('input') input: AddHoldingInput): Promise<Holding> {
-    await this.clientsService.findOne(input.clientId); // fail early with a clear "not found"
-    return this.holdingsService.add(input);
+  addHolding(@CurrentAdvisor() advisor: Advisor, @Args('input') input: AddHoldingInput): Promise<Holding> {
+    return this.holdingsService.add(advisor.id, input);
   }
 
   @Throttle({ default: { limit: 60, ttl: 60_000 } })
   @Mutation(() => Boolean)
-  removeHolding(@Args('id', { type: () => ID }, new ParseUUIDPipe()) id: string): Promise<boolean> {
-    return this.holdingsService.remove(id);
+  removeHolding(
+    @CurrentAdvisor() advisor: Advisor,
+    @Args('id', { type: () => ID }, new ParseUUIDPipe()) id: string,
+  ): Promise<boolean> {
+    return this.holdingsService.remove(advisor.id, id);
   }
 
   // ---- Fields on Client (only run when the query selects them) ----

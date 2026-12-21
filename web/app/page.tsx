@@ -1,20 +1,26 @@
 import Link from 'next/link';
-import { gql } from '@/lib/graphql';
+import { redirect } from 'next/navigation';
+import { gql, isUnauthenticated } from '@/lib/graphql';
+import { EXPIRED_SIGN_IN, requireAdvisor } from '@/lib/auth';
 import { CLIENT_LIST, type ClientListItem } from '@/lib/queries';
 import { attentionItems } from '@/lib/attention';
 import { money, signedPct, tone } from '@/lib/format';
 import { AlertBadge } from '@/components/AlertBadge';
 
 export default async function OverviewPage() {
+  await requireAdvisor();
   let clients: ClientListItem[];
   try {
     ({ clients } = await gql<{ clients: ClientListItem[] }>(CLIENT_LIST));
   } catch (err) {
+    if (isUnauthenticated(err)) redirect(EXPIRED_SIGN_IN);
     return (
       <div className="empty">
         <h1>The API isn&apos;t responding</h1>
         <p>{(err as Error).message}</p>
-        <p>Start it with <code>npm run dev</code> in the <code>api</code> folder, then reload this page.</p>
+        {process.env.NODE_ENV !== 'production' && (
+          <p>Start it with <code>npm run dev</code> in the <code>api</code> folder, then reload this page.</p>
+        )}
       </div>
     );
   }
