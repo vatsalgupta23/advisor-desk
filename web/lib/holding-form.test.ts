@@ -23,9 +23,15 @@ describe('parseHoldingEdit', () => {
     ['zero cost', { costBasisPerShare: '0' }],
     ['negative cost', { costBasisPerShare: '-3' }],
     ['huge cost', { costBasisPerShare: '1e13' }],
+    ['hex shares', { shares: '0x10' }],
     ['non-UUID id', { holdingId: 'nope' }],
   ])('rejects %s', (_n, o) => {
     expect(edit(o).ok).toBe(false);
+  });
+  it('accepts exponent and padded decimals', () => {
+    expect(edit({ shares: '1e3' })).toMatchObject({ ok: true, value: { shares: 1000 } });
+    expect(edit({ shares: ' 5 ' })).toMatchObject({ ok: true, value: { shares: 5 } });
+    expect(edit({ costBasisPerShare: '123.4567' })).toMatchObject({ ok: true, value: { costBasisPerShare: 123.4567 } });
   });
   it('accepts the upper limit', () => {
     expect(edit({ shares: '1e12' }).ok).toBe(true);

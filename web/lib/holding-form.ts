@@ -2,6 +2,7 @@
 
 export const MAX_AMOUNT = 1e12;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const DECIMAL = /^\s*(\d+(\.\d*)?|\.\d+)([eE][+-]?\d+)?\s*$/;
 const TICKER = /^[A-Za-z.]{1,10}$/;
 
 export const isUuid = (v: unknown): v is string => typeof v === 'string' && UUID.test(v);
@@ -9,7 +10,7 @@ export const isTicker = (v: unknown): v is string => typeof v === 'string' && TI
 
 /** Parses a positive amount up to MAX_AMOUNT; null for empty, non-numeric, zero, negative or too large. */
 export function parseAmount(raw: unknown): number | null {
-  if (typeof raw !== 'string' || raw.trim() === '') return null;
+  if (typeof raw !== 'string' || !DECIMAL.test(raw)) return null;
   const n = Number(raw);
   return Number.isFinite(n) && n > 0 && n <= MAX_AMOUNT ? n : null;
 }

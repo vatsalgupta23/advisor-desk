@@ -1,5 +1,6 @@
 'use client';
 
+import { unstable_rethrow } from 'next/navigation';
 import { startTransition, useOptimistic, useRef, useState } from 'react';
 import { removeHolding, restoreHolding, updateHolding } from '@/app/actions';
 import { SubmitButton } from '@/components/SubmitButton';
@@ -33,7 +34,9 @@ export function HoldingsTable({ clientId, positions, totals }: { clientId: strin
   const toast = useToast();
   const [shown, change] = useOptimistic(positions, applyChange);
   const [editingId, setEditingId] = useState<string | null>(null);
-  const [editError, setEditError] = useState<string | null>(null);
+  // `local` errors come from the browser-side check and have no toast, so the inline message announces them.
+  const [editError, setEditError] = useState<{ message: string; local: boolean } | null>(null);
+  const [draft, setDraft] = useState({ shares: '', cost: '' });
   const editButtons = useRef(new Map<string, HTMLButtonElement>());
 
   function cancelEdit(id: string) {
@@ -43,7 +46,9 @@ export function HoldingsTable({ clientId, positions, totals }: { clientId: strin
     requestAnimationFrame(() => editButtons.current.get(id)?.focus());
   }
 
-  function startEdit(id: string) {
+  function startEdit(pos: Position) {
+    const id = pos.holdingId;
+    setDraft({ shares: String(pos.shares), cost: String(pos.costBasisPerShare) });
     setEditError(null);
     setEditingId(id);
   }
@@ -51,7 +56,7 @@ export function HoldingsTable({ clientId, positions, totals }: { clientId: strin
   async function save(id: string, form: FormData) {
     const parsed = parseHoldingEdit(form);
     if (!parsed.ok) {
-      setEditError(parsed.error); // nothing is sent
+      setEditError({ message: parsed.error, local: true }); // nothing is sent
       return;
     }
     setEditError(null);
@@ -59,12 +64,13 @@ export function HoldingsTable({ clientId, positions, totals }: { clientId: strin
     let result: Awaited<ReturnType<typeof updateHolding>>;
     try {
       result = await updateHolding({}, form);
-    } catch {
+    } catch (err) {
+      unstable_rethrow(err);
       result = { error: GENERIC_ERROR };
     }
     if (result.error) {
       // The optimistic values revert when this transition ends; keep the editor open with the message.
-      setEditError(result.error);
+      setEditError({ message: result.error, local: false });
       toast.show({ kind: 'error', message: result.error });
       return;
     }
@@ -75,12 +81,18 @@ export function HoldingsTable({ clientId, positions, totals }: { clientId: strin
 
   function remove(pos: Position) {
     if (editingId === pos.holdingId) setEditingId(null);
+    // Move focus to a neighbouring row (or the add form) before this row disappears.
+    const i = shown.findIndex((p) => p.holdingId === pos.holdingId);
+    const neighbour = shown[i + 1] ?? shown[i - 1];
+    const next = neighbour ? editButtons.current.get(neighbour.holdingId) : document.querySelector<HTMLInputElement>('input[name="ticker"]');
+    next?.focus();
     startTransition(async () => {
       change({ type: 'remove', id: pos.holdingId });
       let result: Awaited<ReturnType<typeof removeHolding>>;
       try {
         result = await removeHolding(pos.holdingId);
-      } catch {
+      } catch (err) {
+        unstable_rethrow(err);
         result = { ok: false, error: GENERIC_ERROR };
       }
       if (!result.ok) {
@@ -105,7 +117,8 @@ export function HoldingsTable({ clientId, positions, totals }: { clientId: strin
               });
               if (restored.error) toast.show({ kind: 'error', message: restored.error });
               else toast.show({ kind: 'success', message: `Restored ${pos.ticker}.` });
-            } catch {
+            } catch (err) {
+              unstable_rethrow(err);
               toast.show({ kind: 'error', message: GENERIC_ERROR });
             }
           },
@@ -136,7 +149,19 @@ export function HoldingsTable({ clientId, positions, totals }: { clientId: strin
             const editing = editingId === pos.holdingId;
             const formId = `edit-${pos.holdingId}`;
             return (
-              <tr key={pos.holdingId}>
+              <tr
+                key={pos.holdingId}
+                onKeyDown={
+                  editing
+                    ? (e) => {
+                        if (e.key === 'Escape') {
+                          e.preventDefault();
+                          cancelEdit(pos.holdingId);
+                        }
+                      }
+                    : undefined
+                }
+              >
                 <th scope="row">{pos.ticker}</th>
                 {editing ? (
                   <>
@@ -148,10 +173,10 @@ export function HoldingsTable({ clientId, positions, totals }: { clientId: strin
                         name="shares"
                         type="number"
                         step="any"
-                        min="0"
                         required
                         autoFocus
-                        defaultValue={pos.shares}
+                        value={draft.shares}
+                        onChange={(e) => setDraft((d) => ({ ...d, shares: e.target.value }))}
                         className="edit-input"
                         aria-invalid={editError ? true : undefined}
                         aria-describedby={editError ? `${formId}-error` : undefined}
@@ -164,10 +189,10 @@ export function HoldingsTable({ clientId, positions, totals }: { clientId: strin
                         form={formId}
                         name="costBasisPerShare"
                         type="number"
-                        step="0.01"
-                        min="0"
+                        step="any"
                         required
-                        defaultValue={pos.costBasisPerShare}
+                        value={draft.cost}
+                        onChange={(e) => setDraft((d) => ({ ...d, cost: e.target.value }))}
                         className="edit-input"
                         aria-invalid={editError ? true : undefined}
                         aria-describedby={editError ? `${formId}-error` : undefined}
@@ -192,12 +217,7 @@ export function HoldingsTable({ clientId, positions, totals }: { clientId: strin
                     <form
                       id={formId}
                       action={(fd) => save(pos.holdingId, fd)}
-                      onKeyDown={(e) => {
-                        if (e.key === 'Escape') {
-                          e.preventDefault();
-                          cancelEdit(pos.holdingId);
-                        }
-                      }}
+                      noValidate
                     >
                       <input type="hidden" name="holdingId" value={pos.holdingId} />
                       <div className="row-actions">
@@ -205,7 +225,7 @@ export function HoldingsTable({ clientId, positions, totals }: { clientId: strin
                         <button type="button" className="link-button" onClick={() => cancelEdit(pos.holdingId)}>Cancel</button>
                       </div>
                       {editError && (
-                        <p id={`${formId}-error`} className="form-error edit-error" role="alert">{editError}</p>
+                        <p id={`${formId}-error`} className="form-error edit-error" role={editError.local ? 'alert' : undefined}>{editError.message}</p>
                       )}
                     </form>
                   ) : (
@@ -218,7 +238,7 @@ export function HoldingsTable({ clientId, positions, totals }: { clientId: strin
                           if (el) editButtons.current.set(pos.holdingId, el);
                           else editButtons.current.delete(pos.holdingId);
                         }}
-                        onClick={() => startEdit(pos.holdingId)}
+                        onClick={() => startEdit(pos)}
                       >
                         Edit
                       </button>
