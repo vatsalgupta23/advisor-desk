@@ -232,7 +232,7 @@ export const IMPORT_HOLDINGS = /* GraphQL */ `
   }
 `;
 
-export const CREATE_CLIENT =/* GraphQL */ `
+export const CREATE_CLIENT = /* GraphQL */ `
   mutation CreateClient($input: CreateClientInput!) {
     createClient(input: $input) { id }
   }

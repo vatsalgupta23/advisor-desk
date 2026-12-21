@@ -79,3 +79,20 @@ export function importBlocker(p: ImportPreviewData): string | null {
   if (p.validCount === 0) return 'There are no rows to import.';
   return null;
 }
+
+/** Shares keep up to 4 decimals (the column's scale), without trailing zeros. */
+export const formatShares = (n: number): string =>
+  n.toLocaleString('en-US', { minimumFractionDigits: 0, maximumFractionDigits: 4 });
+
+/** Cost per share: at least cents, up to 4 decimals as entered. */
+export const formatCost = (n: number): string =>
+  '$' + n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 4 });
+
+export const UNCERTAIN_IMPORT =
+  'The import may not have finished. Check the holdings table before trying again.';
+
+const DEFINITE_CODES = ['BAD_USER_INPUT', 'NOT_FOUND', 'UNAUTHENTICATED', 'FORBIDDEN'];
+
+/** True when the API clearly refused the import, so nothing was written and a retry is safe. */
+export const isDefiniteImportFailure = (code: string | undefined): boolean =>
+  code !== undefined && DEFINITE_CODES.includes(code);

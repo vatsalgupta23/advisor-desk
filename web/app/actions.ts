@@ -5,7 +5,7 @@ import { redirect } from 'next/navigation';
 import { gql, GraphQLRequestError, isUnauthenticated } from '@/lib/graphql';
 import { clearSessionCookie } from '@/lib/session';
 import { EXPIRED_SIGN_IN } from '@/lib/auth';
-import { checkCsvText, type ImportPreviewData } from '@/lib/import-file';
+import { checkCsvText, isDefiniteImportFailure, UNCERTAIN_IMPORT, type ImportPreviewData } from '@/lib/import-file';
 import { IMPORT_HOLDINGS, PREVIEW_HOLDINGS_IMPORT, ADD_HOLDING, ADD_NOTE, ADD_TASK, DELETE_NOTE, DELETE_TASK, SET_TASK_DONE, CREATE_CLIENT, REMOVE_HOLDING, SET_TARGET_ALLOCATION, UPDATE_HOLDING, UPSERT_FOUNDER } from '@/lib/queries';
 import { isUuid, parseHoldingEdit, validateRestore, type RestoreInput } from '@/lib/holding-form';
 import { parseNoteInput, parseTaskInput } from '@/lib/task-form';
@@ -205,7 +205,7 @@ export async function previewImport(
 export async function runImport(
   clientId: string,
   csv: string,
-): Promise<{ ok: true; imported: number } | { ok: false; error: string }> {
+): Promise<{ ok: true; imported: number } | { ok: false; error: string; uncertain?: boolean }> {
   if (!isUuid(clientId)) return { ok: false, error: 'That client could not be found.' };
   if (typeof csv !== 'string') return { ok: false, error: 'Choose a CSV file first.' };
   const tooBig = checkCsvText(csv);
@@ -215,6 +215,10 @@ export async function runImport(
     const data = await gql<{ importHoldings: { imported: number } }>(IMPORT_HOLDINGS, { clientId, csv });
     imported = data.importHoldings.imported;
   } catch (err) {
+    // Not a clear refusal (network, timeout, unknown): the rows may have been written, so a retry could double them.
+    if (!(err instanceof GraphQLRequestError && isDefiniteImportFailure(err.code)) && !isUnauthenticated(err)) {
+      return { ok: false, error: UNCERTAIN_IMPORT, uncertain: true };
+    }
     return outcome(err) as Promise<{ ok: false; error: string }>;
   }
   revalidatePath('/', 'layout'); // holdings, totals and the client rail change

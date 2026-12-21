@@ -3,7 +3,10 @@ import {
   CSV_MAX_BYTES,
   CSV_MAX_CHARS,
   checkCsvText,
+  formatCost,
+  formatShares,
   importBlocker,
+  isDefiniteImportFailure,
   readCsvFile,
   summaryLine,
   type ImportPreviewData,
@@ -91,6 +94,29 @@ describe('summaryLine', () => {
     expect(summaryLine(preview({ validCount: 0, fileError: 'Row 1 is missing the column: shares.' }))).toBe(
       'Row 1 is missing the column: shares.',
     );
+  });
+});
+
+describe('number formatting', () => {
+  it('keeps shares up to 4 decimals without padding', () => {
+    expect(formatShares(10)).toBe('10');
+    expect(formatShares(10.12345)).toBe('10.1235');
+    expect(formatShares(1234.5)).toBe('1,234.5');
+    expect(formatShares(0.0001)).toBe('0.0001');
+  });
+  it('shows cost with at least cents and up to 4 decimals', () => {
+    expect(formatCost(250)).toBe('$250.00');
+    expect(formatCost(12.3456)).toBe('$12.3456');
+    expect(formatCost(0.5)).toBe('$0.50');
+  });
+});
+
+describe('isDefiniteImportFailure', () => {
+  it('is true only for clear refusals', () => {
+    expect(isDefiniteImportFailure('BAD_USER_INPUT')).toBe(true);
+    expect(isDefiniteImportFailure('NOT_FOUND')).toBe(true);
+    expect(isDefiniteImportFailure(undefined)).toBe(false);
+    expect(isDefiniteImportFailure('INTERNAL_SERVER_ERROR')).toBe(false);
   });
 });
 
