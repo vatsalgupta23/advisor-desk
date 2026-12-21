@@ -8,6 +8,7 @@ import { money } from '@/lib/format';
 import { RailLink } from '@/components/RailLink';
 import { SignOutButton } from '@/components/SignOutButton';
 import { lookupAdvisor } from '@/lib/auth';
+import { ToastProvider } from '@/components/toast/ToastProvider';
 
 export const metadata: Metadata = {
   title: 'Advisor Desk',
@@ -33,7 +34,9 @@ export default async function RootLayout({ children }: { children: React.ReactNo
     return (
       <html lang="en" className={publicSans.variable}>
         <body>
-          <main className="auth-shell">{children}</main>
+          <ToastProvider>
+            <main className="auth-shell">{children}</main>
+          </ToastProvider>
         </body>
       </html>
     );
@@ -44,6 +47,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
   return (
     <html lang="en" className={publicSans.variable}>
       <body>
+        <ToastProvider>
         <div className="desk">
           <nav className="rail" aria-label="Clients">
             <Link href="/" className="brand">Advisor Desk</Link>
@@ -83,6 +87,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
 
           <main className="pane">{children}</main>
         </div>
+        </ToastProvider>
       </body>
     </html>
   );
