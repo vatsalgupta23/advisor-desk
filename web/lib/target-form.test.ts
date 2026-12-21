@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { fillFromHoldings, parseTargetRows, tradeLabel, totalMessage, driftLabel, MAX_TARGET_ROWS } from './target-form';
+import { fillFromHoldings, rawTotal, parseTargetRows, tradeLabel, totalMessage, driftLabel, MAX_TARGET_ROWS } from './target-form';
 
 const row = (ticker: string, targetPct: string) => ({ ticker, targetPct });
 
@@ -60,26 +60,65 @@ describe('fillFromHoldings', () => {
   const sum = (rows: { targetPct: string }[]) => Math.round(rows.reduce((s, r) => s + Number(r.targetPct) * 100, 0));
 
   it('rounds to 2 decimals and puts the remainder on the largest row', () => {
-    const rows = fillFromHoldings([
+    const { rows, truncated } = fillFromHoldings([
       { ticker: 'A', weightPct: 33.333 },
       { ticker: 'B', weightPct: 33.333 },
       { ticker: 'C', weightPct: 33.334 },
     ]);
+    expect(truncated).toBe(false);
     expect(sum(rows)).toBe(10000);
     expect(rows.map((r) => r.ticker)).toEqual(['A', 'B', 'C']);
+    expect(parseTargetRows(rows).ok).toBe(true);
   });
 
   it('adds a negative remainder when rounding went up', () => {
-    const rows = fillFromHoldings([
+    const { rows } = fillFromHoldings([
       { ticker: 'A', weightPct: 50.005 },
       { ticker: 'B', weightPct: 49.995 },
     ]);
     expect(sum(rows)).toBe(10000);
+    expect(parseTargetRows(rows).ok).toBe(true);
   });
 
   it('handles one holding and none', () => {
-    expect(fillFromHoldings([{ ticker: 'A', weightPct: 99.99999 }])).toEqual([{ ticker: 'A', targetPct: '100.00' }]);
-    expect(fillFromHoldings([])).toEqual([]);
+    expect(fillFromHoldings([{ ticker: 'A', weightPct: 99.99999 }]).rows).toEqual([{ ticker: 'A', targetPct: '100.00' }]);
+    expect(fillFromHoldings([])).toEqual({ rows: [], truncated: false });
+  });
+
+  it('drops holdings that round to 0.00, including zero weight', () => {
+    const { rows } = fillFromHoldings([
+      { ticker: 'A', weightPct: 99.996 },
+      { ticker: 'TINY', weightPct: 0.004 },
+      { ticker: 'ZERO', weightPct: 0 },
+    ]);
+    expect(rows.map((r) => r.ticker)).toEqual(['A']);
+    expect(rows[0].targetPct).toBe('100.00');
+    expect(parseTargetRows(rows).ok).toBe(true);
+  });
+
+  it('returns nothing when every weight rounds to zero', () => {
+    expect(fillFromHoldings([{ ticker: 'Z', weightPct: 0 }])).toEqual({ rows: [], truncated: false });
+  });
+
+  it('keeps the 50 largest of 55 holdings and still sums to 100', () => {
+    const letters = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
+    const positions = Array.from({ length: 55 }, (_, i) => ({
+      ticker: letters[Math.floor(i / 26)] + letters[i % 26],
+      weightPct: 100 / 55 + (i === 7 ? 0.5 : 0),
+    }));
+    const { rows, truncated } = fillFromHoldings(positions);
+    expect(truncated).toBe(true);
+    expect(rows).toHaveLength(50);
+    expect(rows.map((r) => r.ticker)).toContain(positions[7].ticker);
+    expect(sum(rows)).toBe(10000);
+    expect(parseTargetRows(rows).ok).toBe(true);
+  });
+});
+
+describe('rawTotal', () => {
+  it('sums every numeric row, valid or not, and is null with none', () => {
+    expect(rawTotal([row('A', '60'), row('', '12.345'), row('B', 'x'), row('C', '')])).toBeCloseTo(72.345);
+    expect(rawTotal([row('A', ''), row('B', 'x')])).toBeNull();
   });
 });
 

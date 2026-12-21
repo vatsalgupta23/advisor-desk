@@ -1,13 +1,17 @@
 'use client';
 
 import { unstable_rethrow } from 'next/navigation';
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { saveTargetAllocation } from '@/app/actions';
 import { SubmitButton } from '@/components/SubmitButton';
 import { useToast } from '@/components/toast/ToastProvider';
-import { count, tone } from '@/lib/format';
+import { count } from '@/lib/format';
 import type { RebalancePlan } from '@/lib/queries';
-import { driftLabel, fillFromHoldings, MAX_TARGET_ROWS, parseTargetRows, totalMessage, tradeLabel } from '@/lib/target-form';
+import { driftLabel, fillFromHoldings, MAX_TARGET_ROWS, parseTargetRows, rawTotal, totalMessage, tradeLabel } from '@/lib/target-form';
+
+function without(errors: Record<number, string>, key: number) {
+  return Object.fromEntries(Object.entries(errors).filter(([k]) => Number(k) !== key)) as Record<number, string>;
+}
 
 const GENERIC_ERROR = 'Something went wrong. Please try again.';
 
@@ -30,16 +34,56 @@ export function TargetAllocation({ clientId, saved, positions, plan }: Props) {
   const nextKey = useRef(saved.length); // keys 0..n-1 belong to the saved rows below
   const makeRow = (ticker = '', targetPct = ''): Row => ({ key: nextKey.current++, ticker, targetPct });
   const [rows, setRows] = useState<Row[]>(() => saved.map((s, i) => ({ key: i, ticker: s.ticker, targetPct: s.targetPct.toFixed(2) })));
-  const [errors, setErrors] = useState<Record<number, string>>({});
+  const [errors, setErrors] = useState<Record<number, string>>({}); // keyed by row key, not position
+  const [fillNote, setFillNote] = useState<string | null>(null);
+  const tickerInputs = useRef(new Map<number, HTMLInputElement>());
+  const addRowButton = useRef<HTMLButtonElement>(null);
+  type FocusTarget = { type: 'row'; key: number } | { type: 'add' } | { type: 'clear' };
+  const focusTarget = useRef<FocusTarget | null>(null);
+  const [, rerender] = useState(0);
+  const setFocusTarget = (t: FocusTarget) => {
+    focusTarget.current = t;
+    rerender((n) => n + 1);
+  };
   const [formError, setFormError] = useState<{ message: string; n: number } | null>(null);
   const [confirmingClear, setConfirmingClear] = useState(false);
   const errorCount = useRef(0);
   const clearButton = useRef<HTMLButtonElement>(null);
 
-  const parsed = parseTargetRows(rows);
-  const total = parsed.ok ? 100 : parsed.total;
+  const total = rawTotal(rows);
+  const off = rows.length > 0 && (total === null || Math.round(total * 100) !== 10000);
 
-  const update = (key: number, patch: Partial<Row>) => setRows((rs) => rs.map((r) => (r.key === key ? { ...r, ...patch } : r)));
+  // Moves focus after a render that added, removed or replaced elements.
+  useEffect(() => {
+    const t = focusTarget.current;
+    if (!t) return;
+    focusTarget.current = null;
+    if (t.type === 'row') tickerInputs.current.get(t.key)?.focus();
+    else if (t.type === 'add') addRowButton.current?.focus();
+    else clearButton.current?.focus();
+  });
+
+  const update = (key: number, patch: Partial<Row>) => {
+    setRows((rs) => rs.map((r) => (r.key === key ? { ...r, ...patch } : r)));
+    setErrors((e) => {
+      if (!(key in e)) return e;
+      return without(e, key);
+    });
+  };
+  function removeRow(key: number) {
+    const i = rows.findIndex((r) => r.key === key);
+    const next = rows[i + 1] ?? rows[i - 1];
+    setRows((rs) => rs.filter((r) => r.key !== key));
+    setErrors((e) => {
+      return without(e, key);
+    });
+    setFocusTarget(next ? { type: 'row', key: next.key } : { type: 'add' });
+  }
+  function addRow() {
+    const row = makeRow();
+    setRows((rs) => [...rs, row]);
+    setFocusTarget({ type: 'row', key: row.key });
+  }
   const showFormError = (message: string) => {
     errorCount.current += 1;
     setFormError({ message, n: errorCount.current });
@@ -66,7 +110,7 @@ export function TargetAllocation({ clientId, saved, positions, plan }: Props) {
   async function save() {
     const check = parseTargetRows(rows);
     if (!check.ok) {
-      setErrors(check.errors);
+      setErrors(Object.fromEntries(Object.entries(check.errors).map(([i, msg]) => [rows[Number(i)].key, msg])));
       showFormError(check.message ?? 'Fix the highlighted rows and try again.'); // local check: nothing is sent
       return;
     }
@@ -79,32 +123,48 @@ export function TargetAllocation({ clientId, saved, positions, plan }: Props) {
     if (await run([], 'Target cleared.')) {
       setRows([]);
       setErrors({});
+      setFillNote(null);
+      setFocusTarget({ type: 'add' }); // no rows are left, so the Add row button is the first control
+    } else {
+      setFocusTarget({ type: 'clear' });
     }
   }
 
   function fill() {
-    setRows(fillFromHoldings(positions).map((r) => makeRow(r.ticker, r.targetPct)));
+    const { rows: filled, truncated } = fillFromHoldings(positions);
     setErrors({});
     setFormError(null);
+    if (filled.length === 0) {
+      setFillNote('There are no holdings to fill from.');
+      return;
+    }
+    const made = filled.map((r) => makeRow(r.ticker, r.targetPct));
+    setRows(made);
+    setFillNote(truncated ? `Only the ${MAX_TARGET_ROWS} largest holdings were filled.` : null);
+    setFocusTarget({ type: 'row', key: made[0].key });
   }
 
   return (
     <section aria-labelledby="target-heading">
       <h2 id="target-heading">Target allocation</h2>
       <p className="muted">
-        Set the share of the portfolio each ticker should make up. The table below shows the trades that would bring this portfolio back to the target you set. This ignores taxes, fees and which lots to sell.
+        Set the share of the portfolio you want each ticker to make up. The table below shows the trades that would bring this portfolio back to the target you set. This ignores taxes, fees and which lots to sell.
       </p>
 
       <form action={save} noValidate aria-label="Target allocation" className="target-form">
         {rows.length > 0 && (
           <ul className="target-rows">
             {rows.map((r, i) => {
-              const err = errors[i];
+              const err = errors[r.key];
               return (
                 <li key={r.key}>
                   <label>
                     <span className="visually-hidden">Ticker, row {i + 1}</span>
                     <input
+                      ref={(el) => {
+                        if (el) tickerInputs.current.set(r.key, el);
+                        else tickerInputs.current.delete(r.key);
+                      }}
                       value={r.ticker}
                       onChange={(e) => update(r.key, { ticker: e.target.value.toUpperCase() })}
                       maxLength={10}
@@ -133,7 +193,7 @@ export function TargetAllocation({ clientId, saved, positions, plan }: Props) {
                     type="button"
                     className="link-button link-button-danger"
                     aria-label={`Remove row ${i + 1}${r.ticker ? `, ${r.ticker}` : ''}`}
-                    onClick={() => setRows((rs) => rs.filter((x) => x.key !== r.key))}
+                    onClick={() => removeRow(r.key)}
                   >
                     Remove
                   </button>
@@ -148,12 +208,12 @@ export function TargetAllocation({ clientId, saved, positions, plan }: Props) {
           </ul>
         )}
 
-        <p className={`target-total ${rows.length > 0 && !parsed.ok && parsed.total !== 100 ? 'neg' : ''}`}>
+        <p className={`target-total ${off ? 'neg' : ''}`}>
           {rows.length > 0 ? totalMessage(total) : 'No target set yet.'}
         </p>
 
         <div className="target-actions">
-          <button type="button" className="button button-secondary button-small" disabled={rows.length >= MAX_TARGET_ROWS} onClick={() => setRows((rs) => [...rs, makeRow()])}>
+          <button ref={addRowButton} type="button" className="button button-secondary button-small" disabled={rows.length >= MAX_TARGET_ROWS} onClick={addRow}>
             Add row
           </button>
           <button type="button" className="button button-secondary button-small" disabled={positions.length === 0} onClick={fill}>
@@ -162,7 +222,16 @@ export function TargetAllocation({ clientId, saved, positions, plan }: Props) {
           <SubmitButton pendingLabel="Saving…">Save target</SubmitButton>
           {saved.length > 0 &&
             (confirmingClear ? (
-              <span className="row-actions">
+              <span
+                className="row-actions"
+                onKeyDown={(e) => {
+                  if (e.key === 'Escape') {
+                    e.preventDefault();
+                    setConfirmingClear(false);
+                    setFocusTarget({ type: 'clear' });
+                  }
+                }}
+              >
                 <button type="button" className="link-button link-button-danger" onClick={clear} autoFocus>
                   Confirm clear
                 </button>
@@ -171,7 +240,7 @@ export function TargetAllocation({ clientId, saved, positions, plan }: Props) {
                   className="link-button"
                   onClick={() => {
                     setConfirmingClear(false);
-                    requestAnimationFrame(() => clearButton.current?.focus());
+                    setFocusTarget({ type: 'clear' });
                   }}
                 >
                   Cancel
@@ -185,6 +254,7 @@ export function TargetAllocation({ clientId, saved, positions, plan }: Props) {
         </div>
 
         <p className="form-note" role="status">
+          {fillNote && <span>{fillNote} </span>}
           {formError && (
             <span key={formError.n} className="form-error">
               {formError.message}
@@ -214,7 +284,7 @@ export function TargetAllocation({ clientId, saved, positions, plan }: Props) {
                     <th scope="row">{r.ticker}</th>
                     <td className="num">{count(r.currentPct)}%</td>
                     <td className="num">{count(r.targetPct)}%</td>
-                    <td className={`num ${tone(-r.driftPct)}`}>{driftLabel(r.driftPct)}</td>
+                    <td className="num">{driftLabel(r.driftPct)}</td>
                     <td>{tradeLabel(r)}</td>
                   </tr>
                 ))}

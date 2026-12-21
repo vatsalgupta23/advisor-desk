@@ -72,21 +72,51 @@ export function parseTargetRows(rows: TargetRowInput[]): TargetParse {
   return { ok: true, value };
 }
 
-/** Current weights rounded to 2 decimals; the rounding remainder goes to the largest row so the total is exactly 100. */
-export function fillFromHoldings(positions: { ticker: string; weightPct: number }[]): TargetRowInput[] {
-  if (positions.length === 0) return [];
-  const hundredths = positions.map((p) => Math.round(p.weightPct * 100));
-  const remainder = 10000 - hundredths.reduce((s, h) => s + h, 0);
-  let largest = 0;
-  hundredths.forEach((h, i) => {
-    if (h > hundredths[largest]) largest = i;
-  });
-  hundredths[largest] += remainder;
-  return positions.map((p, i) => ({ ticker: p.ticker, targetPct: pct2(hundredths[i] / 100) }));
+export interface FillResult {
+  rows: TargetRowInput[];
+  /** True when there were more than the row limit and only the largest were kept. */
+  truncated: boolean;
 }
 
-export const totalMessage = (total: number) =>
-  Math.round(total * 100) === 10000 ? `Total ${pct2(total)} %` : `Total ${pct2(total)} % — must be 100 %`;
+/**
+ * Current weights rounded to 2 decimals; the rounding remainder goes to the largest row so the total is exactly 100.
+ * Holdings that round to 0.00 are dropped, and only the 50 largest are kept, so the result can always be saved.
+ */
+export function fillFromHoldings(positions: { ticker: string; weightPct: number }[]): FillResult {
+  const all = positions
+    .map((p) => ({ ticker: p.ticker, h: Math.round(p.weightPct * 100) }))
+    .filter((p) => p.h > 0)
+    .sort((a, b) => b.h - a.h); // stable: ties keep their original order
+  const truncated = all.length > MAX_TARGET_ROWS;
+  const kept = all.slice(0, MAX_TARGET_ROWS);
+  if (kept.length === 0) return { rows: [], truncated: false };
+  kept[0].h += 10000 - kept.reduce((s, p) => s + p.h, 0);
+  // Show rows in the original holdings order.
+  const byTicker = new Map(kept.map((p) => [p.ticker, p.h]));
+  const rows = positions.filter((p) => byTicker.has(p.ticker)).map((p) => ({ ticker: p.ticker, targetPct: pct2(byTicker.get(p.ticker)! / 100) }));
+  return { rows, truncated };
+}
+
+/** Sum of every row whose percent parses as a number, valid or not; null when none do. For the live total. */
+export function rawTotal(rows: TargetRowInput[]): number | null {
+  let total = 0;
+  let any = false;
+  for (const r of rows) {
+    const t = r.targetPct.trim();
+    if (!t) continue;
+    const n = Number(t);
+    if (Number.isFinite(n)) {
+      total += n;
+      any = true;
+    }
+  }
+  return any ? total : null;
+}
+
+export const totalMessage = (total: number | null) =>
+  total === null
+    ? 'Total — must be 100 %'
+    : Math.round(total * 100) === 10000 ? `Total ${pct2(total)} %` : `Total ${pct2(total)} % — must be 100 %`;
 
 export function tradeLabel(r: { action: 'BUY' | 'SELL' | 'HOLD'; tradeShares: number; tradeValue: number }): string {
   if (r.action === 'HOLD') return 'Hold';
