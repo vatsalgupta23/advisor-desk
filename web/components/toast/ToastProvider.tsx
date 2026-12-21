@@ -60,7 +60,9 @@ function ToastItem({ toast, onDismiss }: { toast: Toast; onDismiss: (id: string)
   }, []);
 
   useEffect(() => {
-    start();
+    // The autofocus effect above runs first: its onFocus finds no timer to pause yet,
+    // so only arm the timer if the toast is not already focused or hovered.
+    if (!focused.current && !hovered.current) start();
     return () => {
       if (timer.current) clearTimeout(timer.current);
       timer.current = null;
