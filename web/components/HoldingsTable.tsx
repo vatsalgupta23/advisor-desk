@@ -35,7 +35,8 @@ export function HoldingsTable({ clientId, positions, totals }: { clientId: strin
   const [shown, change] = useOptimistic(positions, applyChange);
   const [editingId, setEditingId] = useState<string | null>(null);
   // `local` errors come from the browser-side check and have no toast, so the inline message announces them.
-  const [editError, setEditError] = useState<{ message: string; local: boolean } | null>(null);
+  const [editError, setEditError] = useState<{ message: string; local: boolean; n: number } | null>(null);
+  const errorCount = useRef(0);
   const [draft, setDraft] = useState({ shares: '', cost: '' });
   const editButtons = useRef(new Map<string, HTMLButtonElement>());
 
@@ -56,7 +57,8 @@ export function HoldingsTable({ clientId, positions, totals }: { clientId: strin
   async function save(id: string, form: FormData) {
     const parsed = parseHoldingEdit(form);
     if (!parsed.ok) {
-      setEditError({ message: parsed.error, local: true }); // nothing is sent
+      errorCount.current += 1; // a new key re-announces a repeated identical message
+      setEditError({ message: parsed.error, local: true, n: errorCount.current }); // nothing is sent
       return;
     }
     setEditError(null);
@@ -70,7 +72,7 @@ export function HoldingsTable({ clientId, positions, totals }: { clientId: strin
     }
     if (result.error) {
       // The optimistic values revert when this transition ends; keep the editor open with the message.
-      setEditError({ message: result.error, local: false });
+      setEditError({ message: result.error, local: false, n: 0 });
       toast.show({ kind: 'error', message: result.error });
       return;
     }
@@ -82,10 +84,17 @@ export function HoldingsTable({ clientId, positions, totals }: { clientId: strin
   function remove(pos: Position) {
     if (editingId === pos.holdingId) setEditingId(null);
     // Move focus to a neighbouring row (or the add form) before this row disappears.
+    // A neighbour in edit mode has no Edit button registered, so fall back to the other one, then the ticker input.
     const i = shown.findIndex((p) => p.holdingId === pos.holdingId);
-    const neighbour = shown[i + 1] ?? shown[i - 1];
-    const next = neighbour ? editButtons.current.get(neighbour.holdingId) : document.querySelector<HTMLInputElement>('input[name="ticker"]');
-    next?.focus();
+    const neighbourIds = i === -1 ? [] : [shown[i + 1], shown[i - 1]].filter(Boolean).map((p) => p.holdingId);
+    const neighbourTarget = () => {
+      for (const id of neighbourIds) {
+        const el = editButtons.current.get(id);
+        if (el && el.isConnected) return el;
+      }
+      return null;
+    };
+    (neighbourTarget() ?? document.querySelector<HTMLInputElement>('input[name="ticker"]'))?.focus();
     startTransition(async () => {
       change({ type: 'remove', id: pos.holdingId });
       let result: Awaited<ReturnType<typeof removeHolding>>;
@@ -104,23 +113,28 @@ export function HoldingsTable({ clientId, positions, totals }: { clientId: strin
         kind: 'info',
         message: copy.message,
         durationMs: 8000,
+        autoFocusAction: true,
+        returnFocusTo: neighbourTarget,
         action: {
           label: copy.actionLabel,
           // The toast provider does not catch errors, so every failure is turned into a toast here.
-          run: async () => {
-            try {
-              const restored = await restoreHolding({
-                clientId,
-                ticker: pos.ticker,
-                shares: pos.shares,
-                costBasisPerShare: pos.costBasisPerShare,
-              });
-              if (restored.error) toast.show({ kind: 'error', message: restored.error });
-              else toast.show({ kind: 'success', message: `Restored ${pos.ticker}.` });
-            } catch (err) {
-              unstable_rethrow(err);
-              toast.show({ kind: 'error', message: GENERIC_ERROR });
-            }
+          // Run in a transition so Next handles a session-expiry redirect; other errors become a toast.
+          run: () => {
+            startTransition(async () => {
+              try {
+                const restored = await restoreHolding({
+                  clientId,
+                  ticker: pos.ticker,
+                  shares: pos.shares,
+                  costBasisPerShare: pos.costBasisPerShare,
+                });
+                if (restored.error) toast.show({ kind: 'error', message: restored.error });
+                else toast.show({ kind: 'success', message: `Restored ${pos.ticker}.` });
+              } catch (err) {
+                unstable_rethrow(err);
+                toast.show({ kind: 'error', message: GENERIC_ERROR });
+              }
+            });
           },
         },
       });
@@ -225,7 +239,7 @@ export function HoldingsTable({ clientId, positions, totals }: { clientId: strin
                         <button type="button" className="link-button" onClick={() => cancelEdit(pos.holdingId)}>Cancel</button>
                       </div>
                       {editError && (
-                        <p id={`${formId}-error`} className="form-error edit-error" role={editError.local ? 'alert' : undefined}>{editError.message}</p>
+                        <p key={editError.n} id={`${formId}-error`} className="form-error edit-error" role={editError.local ? 'alert' : undefined}>{editError.message}</p>
                       )}
                     </form>
                   ) : (
@@ -242,7 +256,7 @@ export function HoldingsTable({ clientId, positions, totals }: { clientId: strin
                       >
                         Edit
                       </button>
-                      <button type="button" className="link-button" aria-label={`Remove ${pos.ticker}`} onClick={() => remove(pos)}>
+                      <button type="button" className="link-button link-button-danger" aria-label={`Remove ${pos.ticker}`} onClick={() => remove(pos)}>
                         Remove
                       </button>
                     </div>

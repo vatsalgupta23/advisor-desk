@@ -25,6 +25,8 @@ export default async function ClientPage({ params }: { params: Promise<{ id: str
   }
 
   const p = client.portfolio;
+  // UTC calendar date, the same notion of "today" the API uses for the founder figures.
+  const today = new Date().toISOString().slice(0, 10);
 
   return (
     <>
@@ -60,7 +62,12 @@ export default async function ClientPage({ params }: { params: Promise<{ id: str
       {client.founderProfile && (
         <>
           <FounderPanel profile={client.founderProfile} />
-          <WhatIfPanel profile={client.founderProfile} liquidValue={p.totalMarketValue} />
+          {(() => {
+            const f = client.founderProfile;
+            // Re-seed the sliders whenever the saved founder details (or today's date) change.
+            const key = `${f.fairValuePerShare}|${f.monthlyBurn}|${f.vestingStartDate}|${f.vestingMonths}|${f.cliffMonths}|${f.totalShares}|${f.companyCash}|${today}`;
+            return <WhatIfPanel key={key} profile={f} liquidValue={p.totalMarketValue} today={today} />;
+          })()}
         </>
       )}
 

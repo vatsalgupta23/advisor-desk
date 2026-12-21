@@ -13,15 +13,16 @@ function signedNumber(n: number, unit: string) {
   return `${r > 0 ? '+' : r < 0 ? '−' : ''}${Math.abs(r)}${unit}`;
 }
 
-function Delta({ children, value }: { children: string; value: number }) {
-  return <span className={`whatif-delta ${value > 0 ? 'pos' : value < 0 ? 'neg' : ''}`}>{children}</span>;
+/** Gain/loss colours only where the direction is a judgement-free fact (vested value); otherwise muted. */
+function Delta({ children, value, neutral }: { children: string; value: number; neutral?: boolean }) {
+  return <span className={`whatif-delta ${!neutral && value > 0 ? 'pos' : !neutral && value < 0 ? 'neg' : ''}`}>{children}</span>;
 }
 
 /** Sliders over a founder's fair value, burn and as-of date. Nothing here is sent anywhere. */
-export function WhatIfPanel({ profile, liquidValue }: { profile: FounderProfile; liquidValue: number }) {
+export function WhatIfPanel({ profile, liquidValue, today: todayIso }: { profile: FounderProfile; liquidValue: number; today: string }) {
   const ids = { fv: useId(), burn: useId(), asOf: useId() };
   const ranges = useMemo(() => sliderRanges(profile), [profile]);
-  const [initialMonths] = useState(() => todayOffset(profile, new Date()));
+  const [initialMonths] = useState(() => todayOffset(profile, new Date(`${todayIso}T00:00:00Z`)));
 
   const [fairValue, setFairValue] = useState(profile.fairValuePerShare);
   const [burn, setBurn] = useState(profile.monthlyBurn);
@@ -99,7 +100,7 @@ export function WhatIfPanel({ profile, liquidValue }: { profile: FounderProfile;
             aria-valuetext={monthYear(asOf)}
           />
           <p className="whatif-value">
-            {longDate(asOf)} <span className="muted">today {longDate(monthOffsetToDate(profile.vestingStartDate, initialMonths))}</span>
+            {longDate(asOf)} <span className="muted">today {longDate(todayIso)}</span>
           </p>
         </div>
       </div>
@@ -116,7 +117,7 @@ export function WhatIfPanel({ profile, liquidValue }: { profile: FounderProfile;
           <dt>Still to vest</dt>
           <dd>
             {money(r.unvestedValue)}
-            <Delta value={dUnvested}>{`${signedMoney(dUnvested)} from today`}</Delta>
+            <Delta neutral value={dUnvested}>{`${signedMoney(dUnvested)} from today`}</Delta>
           </dd>
         </div>
         <div>
@@ -130,7 +131,7 @@ export function WhatIfPanel({ profile, liquidValue }: { profile: FounderProfile;
           <dt>Wealth in this company</dt>
           <dd>
             {r.companyConcentrationPct}%
-            <Delta value={dConc}>{`${signedNumber(dConc, ' points')} from today`}</Delta>
+            <Delta neutral value={dConc}>{`${signedNumber(dConc, ' points')} from today`}</Delta>
           </dd>
         </div>
       </dl>

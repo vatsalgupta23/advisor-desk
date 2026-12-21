@@ -180,7 +180,8 @@ legend { font-size: var(--step--1); font-weight: 500; color: var(--ink-soft); ma
 .button-quiet { background: transparent; color: #dfe5ee; border: 1px solid #3a4866; }
 .button-quiet:hover { background: rgba(255, 255, 255, 0.07); }
 .link-button { font: inherit; font-size: var(--step--1); background: none; border: 0; color: var(--ink-soft); cursor: pointer; padding: 0; text-decoration: underline; text-underline-offset: 3px; }
-.link-button:hover { color: var(--loss); }
+.link-button:hover { color: var(--teal); }
+.link-button-danger:hover { color: var(--loss); }
 
 .inline-form { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 0.75rem; margin-top: 1rem; }
 .inline-form label { width: 9.5rem; }
@@ -304,6 +305,6 @@ legend { font-size: var(--step--1); font-weight: 500; color: var(--ink-soft); ma
 .whatif-value .muted { font-weight: 400; font-size: var(--step--1); margin-left: 0.5rem; }
 .whatif-results dd { display: flex; flex-direction: column; }
 .whatif-delta { font-size: var(--step--1); font-weight: 500; color: var(--ink-soft); }
-.whatif-delta.pos { color: var(--gain, var(--teal)); }
+.whatif-delta.pos { color: var(--gain); }
 .whatif-delta.neg { color: var(--loss); }
 .whatif button { margin-top: 0.5rem; }

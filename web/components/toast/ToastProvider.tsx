@@ -1,7 +1,8 @@
 'use client';
 
+import { usePathname } from 'next/navigation';
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
-import { dismissToast, pushToast, type Toast } from './toast-queue';
+import { dismissToast, dropActionToasts, pushToast, type Toast } from './toast-queue';
 
 type ShowInput = Omit<Toast, 'id' | 'durationMs'> & { durationMs?: number };
 type ToastApi = { show(t: ShowInput): string; dismiss(id: string): void };
@@ -22,12 +23,34 @@ function ToastItem({ toast, onDismiss }: { toast: Toast; onDismiss: (id: string)
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const hovered = useRef(false);
   const focused = useRef(false);
+  const root = useRef<HTMLDivElement>(null);
+  const actionButton = useRef<HTMLButtonElement>(null);
+
+  // Closes the toast; if focus was inside it, hand focus back so it is not lost to <body>.
+  const close = useCallback(() => {
+    const hadFocus = !!root.current?.contains(document.activeElement);
+    onDismiss(toast.id);
+    const returnTo = toast.returnFocusTo;
+    if (hadFocus && returnTo) {
+      requestAnimationFrame(() => {
+        const target = returnTo();
+        const fallback = document.querySelector<HTMLElement>('input[name="ticker"]');
+        (target && target.isConnected ? target : fallback)?.focus();
+      });
+    }
+  }, [onDismiss, toast.id, toast.returnFocusTo]);
 
   const start = useCallback(() => {
     if (timer.current) return;
     startedAt.current = Date.now();
-    timer.current = setTimeout(() => onDismiss(toast.id), remaining.current);
-  }, [onDismiss, toast.id]);
+    timer.current = setTimeout(close, remaining.current);
+  }, [close]);
+
+  useEffect(() => {
+    if (toast.autoFocusAction) actionButton.current?.focus();
+    // Only on first appearance.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const pause = useCallback(() => {
     if (!timer.current) return;
@@ -48,6 +71,7 @@ function ToastItem({ toast, onDismiss }: { toast: Toast; onDismiss: (id: string)
 
   return (
     <div
+      ref={root}
       className={`toast toast-${toast.kind}`}
       role={toast.kind === 'error' ? 'alert' : undefined}
       onMouseEnter={() => { hovered.current = true; sync(); }}
@@ -64,15 +88,16 @@ function ToastItem({ toast, onDismiss }: { toast: Toast; onDismiss: (id: string)
         <button
           type="button"
           className="toast-action"
+          ref={actionButton}
           onClick={() => {
-            onDismiss(toast.id);
+            close();
             void toast.action?.run();
           }}
         >
           {toast.action.label}
         </button>
       )}
-      <button type="button" className="toast-close" aria-label="Dismiss" onClick={() => onDismiss(toast.id)}>
+      <button type="button" className="toast-close" aria-label="Dismiss" onClick={close}>
         <span aria-hidden="true">×</span>
       </button>
     </div>
@@ -82,6 +107,14 @@ function ToastItem({ toast, onDismiss }: { toast: Toast; onDismiss: (id: string)
 export function ToastProvider({ children }: { children: React.ReactNode }) {
   const [queue, setQueue] = useState<Toast[]>([]);
   const counter = useRef(0);
+  const pathname = usePathname();
+
+  // An Undo (or any action) belongs to the page it was shown on; plain messages may stay.
+  const [lastPath, setLastPath] = useState(pathname);
+  if (lastPath !== pathname) {
+    setLastPath(pathname);
+    setQueue(dropActionToasts);
+  }
 
   const dismiss = useCallback((id: string) => setQueue((q) => dismissToast(q, id)), []);
   const show = useCallback((input: ShowInput) => {

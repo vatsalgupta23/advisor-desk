@@ -178,6 +178,11 @@ web/
   lib/graphql.ts             Minimal server-only GraphQL client
   lib/founder-calc.ts        Copy of the API's founder math for the what-if sliders; a test fails if the two drift
   lib/queries.ts             Queries, mutations and their TypeScript types
+  lib/client-table.ts        Sort, search and filter logic for the client table (pure, tested)
+  lib/holding-form.ts        Validation and Undo-toast copy for editing holdings (pure, tested)
+  lib/what-if.ts             Slider ranges and what-if calculation on top of the founder math
+  lib/proxy-decision.ts      Decides which routes need a signed-in session (pure, tested)
+  components/toast/          Toast provider, queue logic and the action-result hook
   components/                Forms (client components) and display pieces
 ```
 

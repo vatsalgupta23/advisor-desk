@@ -90,6 +90,11 @@ describe('sliderRanges', () => {
     expect(r.fairValue).toEqual({ min: 0, max: 10, step: 0.01 });
     expect(r.burn.max).toBe(100_000);
   });
+  it('uses a finer burn step for small burns and 1 000 from 100 000 up', () => {
+    expect(sliderRanges({ ...profile, monthlyBurn: 500 }).burn).toEqual({ min: 0, max: 1500, step: 15 });
+    expect(sliderRanges({ ...profile, monthlyBurn: 1 }).burn.step).toBe(1);
+    expect(sliderRanges({ ...profile, monthlyBurn: 33_400 }).burn.step).toBe(1000);
+  });
   it('never uses a step below a cent', () => {
     expect(sliderRanges({ ...profile, fairValuePerShare: 0.5 }).fairValue.step).toBe(0.01);
     expect(sliderRanges({ ...profile, fairValuePerShare: 20 }).fairValue.step).toBe(0.2);

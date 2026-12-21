@@ -46,9 +46,11 @@ const round2 = (n: number) => Math.round(n * 100) / 100;
 
 export function sliderRanges(profile: FounderProfile): { fairValue: Range; burn: Range; months: { min: 0; max: number } } {
   const fv = profile.fairValuePerShare;
+  const burnMax = profile.monthlyBurn > 0 ? profile.monthlyBurn * 3 : 100_000;
   return {
     fairValue: fv > 0 ? { min: 0, max: round2(fv * 3), step: Math.max(0.01, round2(fv / 100)) } : { min: 0, max: 10, step: 0.01 },
-    burn: { min: 0, max: profile.monthlyBurn > 0 ? profile.monthlyBurn * 3 : 100_000, step: 1000 },
+    // 1 000 whenever the range is at least 100 000; finer for small burns so the slider stays usable.
+    burn: { min: 0, max: burnMax, step: Math.min(1000, Math.max(1, Math.round(burnMax / 100))) },
     months: { min: 0, max: profile.vestingMonths + 12 },
   };
 }
