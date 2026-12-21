@@ -45,7 +45,9 @@ const fileFailure = (fileError: string): HoldingsCsvResult => ({
 });
 
 /** Raw values echoed back are cut so a huge cell cannot flood a message. */
-const clip = (text: string): string => (text.length > 20 ? `${text.slice(0, 20)}�` : text);
+/** Code points, so an emoji is never cut in half. */
+const chars = (text: string): string[] => Array.from(text);
+const clip = (text: string): string => (chars(text).length > 20 ? `${chars(text).slice(0, 20).join('')}\u2026` : text);
 
 function parseAmount(raw: string, label: string, max: number): { value: number | null; error: string | null } {
   const text = raw.trim();
@@ -73,9 +75,12 @@ export function validateHoldingsCsv(text: string): HoldingsCsvResult {
     if (e instanceof CsvError) return fileFailure(e.message);
     throw e;
   }
-  if (records.every((r) => r.blank)) return fileFailure('The file is empty. Add a header row and at least one holding.');
+  if (records.every((r) => r.fields.every((f) => f.trim() === '')))
+    return fileFailure('The file is empty. Add a header row and at least one holding.');
 
-  const [header, ...allData] = records;
+  const headerAt = records.findIndex((r) => !r.fields.every((f) => f.trim() === ''));
+  const header = records[headerAt];
+  const allData = records.slice(headerAt + 1);
   // Spreadsheets leave rows like ",," at the end. Drop them, but keep their row numbers for the rest.
   const data = allData.filter((r) => !r.fields.every((f) => f.trim() === ''));
   const names = header.fields.map((f) => f.trim().toLowerCase());

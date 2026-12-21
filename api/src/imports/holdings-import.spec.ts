@@ -46,7 +46,7 @@ describe('validateHoldingsCsv', () => {
     expect(validateHoldingsCsv('ticker,Ticker,shares,cost_per_share\nA,B,1,1').fileError).toMatch(/more than once/);
     expect(validateHoldingsCsv('\n\n').fileError).toMatch(/empty/);
     expect(validateHoldingsCsv('ticker,shares,cost_per_share\n').fileError).toMatch(/no holdings/);
-    expect(validateHoldingsCsv('ticker,shares,cost_per_share\n"AAPL,1,1').fileError).toMatch(/Line 2/);
+    expect(validateHoldingsCsv('ticker,shares,cost_per_share\n"AAPL,1,1').fileError).toMatch(/Row 2/);
   });
 
   it('allows 500 rows and rejects 501', () => {
@@ -129,9 +129,9 @@ describe('validateHoldingsCsv', () => {
   it('truncates raw values echoed in messages and in the ticker field', () => {
     const long = 'A'.repeat(30);
     const r = validateHoldingsCsv(`ticker,shares,cost_per_share\n${long},${'1x'.repeat(30)},1`);
-    expect(r.rows[0].ticker).toBe('A'.repeat(20) + '�');
-    expect(r.rows[0].error).toContain(`"${'A'.repeat(20)}�"`);
-    expect(r.rows[0].error).toContain(`"${'1x'.repeat(10)}�"`);
+    expect(r.rows[0].ticker).toBe('A'.repeat(20) + '\u2026');
+    expect(r.rows[0].error).toContain(`"${'A'.repeat(20)}\u2026"`);
+    expect(r.rows[0].error).toContain(`"${'1x'.repeat(10)}\u2026"`);
   });
 
   it('flags a repeated ticker whose combined shares would pass the limit', () => {
@@ -139,5 +139,23 @@ describe('validateHoldingsCsv', () => {
     expect(r.rows[0].error).toBeNull();
     expect(r.rows[1].error).toMatch(/AAPL.*combined.*too large/i);
     expect(r).toMatchObject({ validCount: 2, errorCount: 1 });
+  });
+
+  it('never splits an emoji when cutting a long value', () => {
+    const r = validateHoldingsCsv(`ticker,shares,cost_per_share\n${'A'.repeat(19)}\u{1F600}BBB,1,1`);
+    expect(r.rows[0].ticker).toBe(`${'A'.repeat(19)}\u{1F600}\u2026`.toUpperCase());
+    expect(r.rows[0].error).toContain(`"${'A'.repeat(19)}\u{1F600}\u2026"`);
+  });
+
+  it('uses the first non-blank row as the header', () => {
+    const r = validateHoldingsCsv('\n,,\nticker,shares,cost_per_share\nAAPL,1,1\nBAD1,1,1\n');
+    expect(r.fileError).toBeNull();
+    expect(r.rows.map((x) => x.line)).toEqual([4, 5]);
+    expect(r.validCount).toBe(1);
+  });
+
+  it('accepts two lots at exactly the share limit cost', () => {
+    const r = validateHoldingsCsv('ticker,shares,cost_per_share\nAAPL,1,1000000000000\nAAPL,1,1000000000000');
+    expect(r.errorCount).toBe(0);
   });
 });

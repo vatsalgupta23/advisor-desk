@@ -16,9 +16,9 @@ export function mergeLots(
   };
 }
 
-/** Plain message if a merged position would pass the limits (it would not fit the column), else null. */
+/** Plain message if a merged position would pass the share limit (the app's own cap, stricter than the numeric(18,4) column), else null. */
 export function mergedLimitError(ticker: string, merged: { shares: number; costBasisPerShare: number }): string | null {
-  if (merged.shares > MAX_SHARES || merged.costBasisPerShare > MAX_COST_PER_SHARE) {
+  if (merged.shares > MAX_SHARES) {
     return `${ticker}: the combined position would be too large. The limit is ${MAX_SHARES.toLocaleString('en-US')} shares.`;
   }
   return null;

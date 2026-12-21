@@ -1,8 +1,8 @@
-/** Thrown for CSV text that cannot be read at all. The message is plain and names the line. */
+/** Thrown for CSV text that cannot be read at all. The message is plain and names the row. */
 export class CsvError extends Error {
   constructor(
     message: string,
-    readonly line: number,
+    readonly row: number,
   ) {
     super(message);
     this.name = 'CsvError';
@@ -29,8 +29,7 @@ export function parseCsvRecords(input: string): CsvRecord[] {
   let quoted = false; // inside a quoted field
   let wasQuoted = false; // current field started with a quote
   let wasQuotedRecord = false; // some field of this record was quoted, so `""` is not a blank line
-  let line = 1;
-  let quoteLine = 1;
+  let quoteRow = 1;
 
   const endField = (): void => {
     fields.push(field);
@@ -56,7 +55,6 @@ export function parseCsvRecords(input: string): CsvRecord[] {
           quoted = false;
         }
       } else {
-        if (ch === '\n') line++;
         field += ch;
       }
       continue;
@@ -65,26 +63,25 @@ export function parseCsvRecords(input: string): CsvRecord[] {
       quoted = true;
       wasQuoted = true;
       wasQuotedRecord = true;
-      quoteLine = line;
+      quoteRow = records.length + 1;
     } else if (ch === '"') {
       throw new CsvError(
-        `Line ${line}: a quote appears in the middle of a value. Put the whole value in quotes.`,
-        line,
+        `Row ${records.length + 1}: a quote appears in the middle of a value. Put the whole value in quotes.`,
+        records.length + 1,
       );
     } else if (ch === ',') {
       endField();
     } else if (ch === '\n' || ch === '\r') {
       if (ch === '\r' && text[i + 1] === '\n') i++;
       endRecord();
-      line++;
     } else if (wasQuoted) {
-      throw new CsvError(`Line ${line}: text after a closing quote. Separate values with commas.`, line);
+      throw new CsvError(`Row ${records.length + 1}: text after a closing quote. Separate values with commas.`, records.length + 1);
     } else {
       field += ch;
     }
   }
   if (quoted)
-    throw new CsvError(`Line ${quoteLine}: a quoted value is never closed. Add the closing quote.`, quoteLine);
+    throw new CsvError(`Row ${quoteRow}: a quoted value is never closed. Add the closing quote.`, quoteRow);
   if (field !== '' || fields.length > 0 || wasQuoted) endRecord();
   return records;
 }

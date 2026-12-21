@@ -55,13 +55,17 @@ describe('parseCsv', () => {
       parseCsv('a,b\n1,2\n3,"oops\n4,5\n');
     } catch (e) {
       expect(e).toBeInstanceOf(CsvError);
-      expect((e as CsvError).message).toContain('Line 3');
+      expect((e as CsvError).message).toContain('Row 3');
     }
   });
 
+  it('numbers a parser error by record, not physical line', () => {
+    expect(() => parseCsv('a\n"x\ny"\nz"q')).toThrow(/Row 3/);
+  });
+
   it('rejects a stray quote and text after a closing quote, with the line', () => {
-    expect(() => parseCsv('a\nx"y')).toThrow(/Line 2/);
-    expect(() => parseCsv('a\n"x"y')).toThrow(/Line 2/);
+    expect(() => parseCsv('a\nx"y')).toThrow(/Row 2/);
+    expect(() => parseCsv('a\n"x"y')).toThrow(/Row 2/);
   });
 
   it('numbers records as spreadsheet rows: blank rows count, a quoted newline does not add a row', () => {
