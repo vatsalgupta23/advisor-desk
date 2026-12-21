@@ -2,14 +2,12 @@ import { notFound, redirect } from 'next/navigation';
 import { gql, GraphQLRequestError, isUnauthenticated } from '@/lib/graphql';
 import { EXPIRED_SIGN_IN, requireAdvisor } from '@/lib/auth';
 import { CLIENT_DETAIL, type ClientDetail } from '@/lib/queries';
-import { count, money, price, signedMoney, signedPct, tone } from '@/lib/format';
+import { money, signedMoney, signedPct, tone } from '@/lib/format';
 import { AllocationStrip } from '@/components/AllocationStrip';
 import { AddHoldingForm } from '@/components/AddHoldingForm';
 import { FounderPanel } from '@/components/FounderPanel';
 import { FounderForm } from '@/components/FounderForm';
-import { removeHolding } from '@/app/actions';
-
-const SOURCE_NOTE = { LIVE: '', CACHED: '', STALE: 'Last known price', DEMO: 'Demo price' } as const;
+import { HoldingsTable } from '@/components/HoldingsTable';
 
 // In Next.js 15+, route params arrive as a Promise.
 export default async function ClientPage({ params }: { params: Promise<{ id: string }> }) {
@@ -53,56 +51,7 @@ export default async function ClientPage({ params }: { params: Promise<{ id: str
         {p.positions.length === 0 ? (
           <p className="muted">No holdings yet. Add the client&apos;s first position below.</p>
         ) : (
-          <div className="table-wrap">
-            <table>
-              <thead>
-                <tr>
-                  <th scope="col">Ticker</th>
-                  <th scope="col" className="num">Shares</th>
-                  <th scope="col" className="num">Paid</th>
-                  <th scope="col" className="num">Price</th>
-                  <th scope="col" className="num">Value</th>
-                  <th scope="col" className="num">Gain</th>
-                  <th scope="col" className="num">Weight</th>
-                  <th scope="col"><span className="visually-hidden">Actions</span></th>
-                </tr>
-              </thead>
-              <tbody>
-                {p.positions.map((pos) => (
-                  <tr key={pos.holdingId}>
-                    <th scope="row">{pos.ticker}</th>
-                    <td className="num">{count(pos.shares)}</td>
-                    <td className="num">{price(pos.costBasisPerShare)}</td>
-                    <td className="num">
-                      {price(pos.price)}
-                      {SOURCE_NOTE[pos.priceSource] && <span className="source">{SOURCE_NOTE[pos.priceSource]}</span>}
-                    </td>
-                    <td className="num">{money(pos.marketValue)}</td>
-                    <td className={`num ${tone(pos.unrealizedGain)}`}>{signedPct(pos.unrealizedGainPct)}</td>
-                    <td className="num">{pos.weightPct.toFixed(1)}%</td>
-                    <td>
-                      <form action={removeHolding}>
-                        <input type="hidden" name="holdingId" value={pos.holdingId} />
-                        <button type="submit" className="link-button" aria-label={`Remove ${pos.ticker}`}>Remove</button>
-                      </form>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-              <tfoot>
-                <tr>
-                  <th scope="row">Total</th>
-                  <td />
-                  <td className="num">{money(p.totalCostBasis)}</td>
-                  <td />
-                  <td className="num">{money(p.totalMarketValue)}</td>
-                  <td className={`num ${tone(p.unrealizedGain)}`}>{signedPct(p.unrealizedGainPct)}</td>
-                  <td className="num">100%</td>
-                  <td />
-                </tr>
-              </tfoot>
-            </table>
-          </div>
+          <HoldingsTable clientId={client.id} positions={p.positions} totals={{ costBasis: p.totalCostBasis, marketValue: p.totalMarketValue, gain: p.unrealizedGain, gainPct: p.unrealizedGainPct }} />
         )}
         <AddHoldingForm clientId={client.id} />
       </section>

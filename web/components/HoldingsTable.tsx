@@ -1,0 +1,250 @@
+'use client';
+
+import { startTransition, useOptimistic, useRef, useState } from 'react';
+import { removeHolding, restoreHolding, updateHolding } from '@/app/actions';
+import { SubmitButton } from '@/components/SubmitButton';
+import { useToast } from '@/components/toast/ToastProvider';
+import { count, money, price, signedPct, tone } from '@/lib/format';
+import { parseHoldingEdit, undoToastCopy } from '@/lib/holding-form';
+import type { Position } from '@/lib/queries';
+
+const SOURCE_NOTE = { LIVE: '', CACHED: '', STALE: 'Last known price', DEMO: 'Demo price' } as const;
+const GENERIC_ERROR = 'Something went wrong. Please try again.';
+
+type Change =
+  | { type: 'remove'; id: string }
+  | { type: 'edit'; id: string; shares: number; costBasisPerShare: number };
+
+function applyChange(positions: Position[], change: Change): Position[] {
+  if (change.type === 'remove') return positions.filter((p) => p.holdingId !== change.id);
+  return positions.map((p) =>
+    p.holdingId === change.id ? { ...p, shares: change.shares, costBasisPerShare: change.costBasisPerShare } : p,
+  );
+}
+
+interface Totals {
+  costBasis: number;
+  marketValue: number;
+  gain: number;
+  gainPct: number;
+}
+
+export function HoldingsTable({ clientId, positions, totals }: { clientId: string; positions: Position[]; totals: Totals }) {
+  const toast = useToast();
+  const [shown, change] = useOptimistic(positions, applyChange);
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [editError, setEditError] = useState<string | null>(null);
+  const editButtons = useRef(new Map<string, HTMLButtonElement>());
+
+  function cancelEdit(id: string) {
+    setEditingId(null);
+    setEditError(null);
+    // Wait for the Edit button to be rendered again before moving focus to it.
+    requestAnimationFrame(() => editButtons.current.get(id)?.focus());
+  }
+
+  function startEdit(id: string) {
+    setEditError(null);
+    setEditingId(id);
+  }
+
+  async function save(id: string, form: FormData) {
+    const parsed = parseHoldingEdit(form);
+    if (!parsed.ok) {
+      setEditError(parsed.error); // nothing is sent
+      return;
+    }
+    setEditError(null);
+    change({ type: 'edit', id, shares: parsed.value.shares, costBasisPerShare: parsed.value.costBasisPerShare });
+    let result: Awaited<ReturnType<typeof updateHolding>>;
+    try {
+      result = await updateHolding({}, form);
+    } catch {
+      result = { error: GENERIC_ERROR };
+    }
+    if (result.error) {
+      // The optimistic values revert when this transition ends; keep the editor open with the message.
+      setEditError(result.error);
+      toast.show({ kind: 'error', message: result.error });
+      return;
+    }
+    setEditingId(null);
+    toast.show({ kind: 'success', message: 'Holding updated.' });
+    requestAnimationFrame(() => editButtons.current.get(id)?.focus());
+  }
+
+  function remove(pos: Position) {
+    if (editingId === pos.holdingId) setEditingId(null);
+    startTransition(async () => {
+      change({ type: 'remove', id: pos.holdingId });
+      let result: Awaited<ReturnType<typeof removeHolding>>;
+      try {
+        result = await removeHolding(pos.holdingId);
+      } catch {
+        result = { ok: false, error: GENERIC_ERROR };
+      }
+      if (!result.ok) {
+        toast.show({ kind: 'error', message: result.error });
+        return;
+      }
+      const copy = undoToastCopy(pos.ticker, pos.shares, count);
+      toast.show({
+        kind: 'info',
+        message: copy.message,
+        durationMs: 8000,
+        action: {
+          label: copy.actionLabel,
+          // The toast provider does not catch errors, so every failure is turned into a toast here.
+          run: async () => {
+            try {
+              const restored = await restoreHolding({
+                clientId,
+                ticker: pos.ticker,
+                shares: pos.shares,
+                costBasisPerShare: pos.costBasisPerShare,
+              });
+              if (restored.error) toast.show({ kind: 'error', message: restored.error });
+              else toast.show({ kind: 'success', message: `Restored ${pos.ticker}.` });
+            } catch {
+              toast.show({ kind: 'error', message: GENERIC_ERROR });
+            }
+          },
+        },
+      });
+    });
+  }
+
+  if (shown.length === 0) return <p className="muted">No holdings yet. Add the client&apos;s first position below.</p>;
+
+  return (
+    <div className="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th scope="col">Ticker</th>
+            <th scope="col" className="num">Shares</th>
+            <th scope="col" className="num">Paid</th>
+            <th scope="col" className="num">Price</th>
+            <th scope="col" className="num">Value</th>
+            <th scope="col" className="num">Gain</th>
+            <th scope="col" className="num">Weight</th>
+            <th scope="col"><span className="visually-hidden">Actions</span></th>
+          </tr>
+        </thead>
+        <tbody>
+          {shown.map((pos) => {
+            const editing = editingId === pos.holdingId;
+            const formId = `edit-${pos.holdingId}`;
+            return (
+              <tr key={pos.holdingId}>
+                <th scope="row">{pos.ticker}</th>
+                {editing ? (
+                  <>
+                    <td className="num">
+                      <label className="visually-hidden" htmlFor={`${formId}-shares`}>Shares of {pos.ticker}</label>
+                      <input
+                        id={`${formId}-shares`}
+                        form={formId}
+                        name="shares"
+                        type="number"
+                        step="any"
+                        min="0"
+                        required
+                        autoFocus
+                        defaultValue={pos.shares}
+                        className="edit-input"
+                        aria-invalid={editError ? true : undefined}
+                        aria-describedby={editError ? `${formId}-error` : undefined}
+                      />
+                    </td>
+                    <td className="num">
+                      <label className="visually-hidden" htmlFor={`${formId}-cost`}>Price paid per share of {pos.ticker}</label>
+                      <input
+                        id={`${formId}-cost`}
+                        form={formId}
+                        name="costBasisPerShare"
+                        type="number"
+                        step="0.01"
+                        min="0"
+                        required
+                        defaultValue={pos.costBasisPerShare}
+                        className="edit-input"
+                        aria-invalid={editError ? true : undefined}
+                        aria-describedby={editError ? `${formId}-error` : undefined}
+                      />
+                    </td>
+                  </>
+                ) : (
+                  <>
+                    <td className="num">{count(pos.shares)}</td>
+                    <td className="num">{price(pos.costBasisPerShare)}</td>
+                  </>
+                )}
+                <td className="num">
+                  {price(pos.price)}
+                  {SOURCE_NOTE[pos.priceSource] && <span className="source">{SOURCE_NOTE[pos.priceSource]}</span>}
+                </td>
+                <td className="num">{money(pos.marketValue)}</td>
+                <td className={`num ${tone(pos.unrealizedGain)}`}>{signedPct(pos.unrealizedGainPct)}</td>
+                <td className="num">{pos.weightPct.toFixed(1)}%</td>
+                <td>
+                  {editing ? (
+                    <form
+                      id={formId}
+                      action={(fd) => save(pos.holdingId, fd)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Escape') {
+                          e.preventDefault();
+                          cancelEdit(pos.holdingId);
+                        }
+                      }}
+                    >
+                      <input type="hidden" name="holdingId" value={pos.holdingId} />
+                      <div className="row-actions">
+                        <SubmitButton pendingLabel="Saving…" className="link-button">Save</SubmitButton>
+                        <button type="button" className="link-button" onClick={() => cancelEdit(pos.holdingId)}>Cancel</button>
+                      </div>
+                      {editError && (
+                        <p id={`${formId}-error`} className="form-error edit-error" role="alert">{editError}</p>
+                      )}
+                    </form>
+                  ) : (
+                    <div className="row-actions">
+                      <button
+                        type="button"
+                        className="link-button"
+                        aria-label={`Edit ${pos.ticker}`}
+                        ref={(el) => {
+                          if (el) editButtons.current.set(pos.holdingId, el);
+                          else editButtons.current.delete(pos.holdingId);
+                        }}
+                        onClick={() => startEdit(pos.holdingId)}
+                      >
+                        Edit
+                      </button>
+                      <button type="button" className="link-button" aria-label={`Remove ${pos.ticker}`} onClick={() => remove(pos)}>
+                        Remove
+                      </button>
+                    </div>
+                  )}
+                </td>
+              </tr>
+            );
+          })}
+        </tbody>
+        <tfoot>
+          <tr>
+            <th scope="row">Total</th>
+            <td />
+            <td className="num">{money(totals.costBasis)}</td>
+            <td />
+            <td className="num">{money(totals.marketValue)}</td>
+            <td className={`num ${tone(totals.gain)}`}>{signedPct(totals.gainPct)}</td>
+            <td className="num">100%</td>
+            <td />
+          </tr>
+        </tfoot>
+      </table>
+    </div>
+  );
+}

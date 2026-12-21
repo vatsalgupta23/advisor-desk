@@ -118,6 +118,12 @@ export const ADD_HOLDING = /* GraphQL */ `
   }
 `;
 
+export const UPDATE_HOLDING = /* GraphQL */ `
+  mutation UpdateHolding($input: UpdateHoldingInput!) {
+    updateHolding(input: $input) { id }
+  }
+`;
+
 export const REMOVE_HOLDING = /* GraphQL */ `
   mutation RemoveHolding($id: ID!) {
     removeHolding(id: $id)
