@@ -5,8 +5,9 @@ import { redirect } from 'next/navigation';
 import { gql, GraphQLRequestError, isUnauthenticated } from '@/lib/graphql';
 import { clearSessionCookie } from '@/lib/session';
 import { EXPIRED_SIGN_IN } from '@/lib/auth';
-import { ADD_HOLDING, CREATE_CLIENT, REMOVE_HOLDING, SET_TARGET_ALLOCATION, UPDATE_HOLDING, UPSERT_FOUNDER } from '@/lib/queries';
+import { ADD_HOLDING, ADD_NOTE, ADD_TASK, DELETE_NOTE, DELETE_TASK, SET_TASK_DONE, CREATE_CLIENT, REMOVE_HOLDING, SET_TARGET_ALLOCATION, UPDATE_HOLDING, UPSERT_FOUNDER } from '@/lib/queries';
 import { isUuid, parseHoldingEdit, validateRestore, type RestoreInput } from '@/lib/holding-form';
+import { parseNoteInput, parseTaskInput } from '@/lib/task-form';
 import { parseTargetRows, type TargetRowInput } from '@/lib/target-form';
 
 /**
@@ -112,6 +113,71 @@ export async function saveTargetAllocation(clientId: string, rows: TargetRowInpu
     await gql(SET_TARGET_ALLOCATION, { input: { clientId, targets } });
   } catch (err) {
     return failed(err);
+  }
+  revalidatePath('/', 'layout');
+  return { ok: true };
+}
+
+type Outcome = { ok: true } | { ok: false; error: string };
+const outcome = async (err: unknown): Promise<Outcome> => {
+  const { error } = await failed(err);
+  return { ok: false, error: error ?? 'Something went wrong. Please try again.' };
+};
+
+export async function addNote(clientId: string, body: string): Promise<FormState> {
+  if (!isUuid(clientId)) return { error: 'That client could not be found.' };
+  const parsed = parseNoteInput(body);
+  if (!parsed.ok) return { error: parsed.error };
+  try {
+    await gql(ADD_NOTE, { clientId, body: parsed.value });
+  } catch (err) {
+    return failed(err);
+  }
+  revalidatePath('/', 'layout');
+  return { ok: true };
+}
+
+export async function deleteNote(id: string): Promise<Outcome> {
+  if (!isUuid(id)) return { ok: false, error: 'That note could not be found.' };
+  try {
+    await gql(DELETE_NOTE, { id });
+  } catch (err) {
+    return outcome(err);
+  }
+  revalidatePath('/', 'layout');
+  return { ok: true };
+}
+
+export async function addTask(clientId: string, input: { title: string; dueDate: string }): Promise<FormState> {
+  if (!isUuid(clientId)) return { error: 'That client could not be found.' };
+  const parsed = parseTaskInput(input ?? {});
+  if (!parsed.ok) return { error: parsed.error };
+  try {
+    await gql(ADD_TASK, { input: { clientId, ...parsed.value } });
+  } catch (err) {
+    return failed(err);
+  }
+  revalidatePath('/', 'layout'); // the overview's "needs attention" list changes too
+  return { ok: true };
+}
+
+export async function setTaskDone(id: string, done: boolean): Promise<Outcome> {
+  if (!isUuid(id)) return { ok: false, error: 'That task could not be found.' };
+  try {
+    await gql(SET_TASK_DONE, { id, done: done === true });
+  } catch (err) {
+    return outcome(err);
+  }
+  revalidatePath('/', 'layout');
+  return { ok: true };
+}
+
+export async function deleteTask(id: string): Promise<Outcome> {
+  if (!isUuid(id)) return { ok: false, error: 'That task could not be found.' };
+  try {
+    await gql(DELETE_TASK, { id });
+  } catch (err) {
+    return outcome(err);
   }
   revalidatePath('/', 'layout');
   return { ok: true };

@@ -336,3 +336,20 @@ legend { font-size: var(--step--1); font-weight: 500; color: var(--ink-soft); ma
 .target-total { margin: 0 0 0.75rem; font-weight: 600; font-variant-numeric: tabular-nums; }
 .target-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 0.75rem; }
 .target-subheading { margin: 1.5rem 0 0.5rem; font-size: var(--step-0); }
+
+/* Follow-up tasks and notes */
+.task-list, .note-list { list-style: none; margin: 0 0 1rem; padding: 0; display: grid; gap: 0.5rem; }
+.task { display: flex; flex-wrap: wrap; align-items: center; gap: 0.75rem; padding: 0.5rem 0; border-bottom: 1px solid var(--line, #e5e5e5); }
+.task-check { display: flex; align-items: center; gap: 0.5rem; flex: 1 1 14rem; cursor: pointer; }
+.task-done .task-title { text-decoration: line-through; color: var(--ink-soft); }
+.task-due { font-size: var(--step--1); color: var(--ink-soft); font-variant-numeric: tabular-nums; }
+.inline-form .task-title-field { width: min(20rem, 100%); }
+.inline-form .task-title-field input { width: 100%; }
+.note-form { display: grid; gap: 0.5rem; margin-bottom: 1.25rem; max-width: 40rem; }
+.note-form textarea { width: 100%; font: inherit; resize: vertical; }
+.note-form-row { display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; }
+.note-count { font-size: var(--step--1); color: var(--ink-soft); font-variant-numeric: tabular-nums; }
+.note-count.neg { color: var(--loss); font-weight: 600; }
+.note-list li { padding: 0.5rem 0; border-bottom: 1px solid var(--line, #e5e5e5); max-width: 48rem; }
+.note-meta { display: flex; justify-content: space-between; gap: 0.75rem; font-size: var(--step--1); color: var(--ink-soft); }
+.note-body { margin: 0.25rem 0 0; white-space: pre-wrap; overflow-wrap: anywhere; }

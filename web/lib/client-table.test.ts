@@ -14,6 +14,7 @@ function c(name: string, o: { type?: 'INDIVIDUAL' | 'FOUNDER'; value?: number; g
     },
     founderProfile: null,
     rebalance: null,
+    overdueTasks: [],
   };
 }
 const st = (p: Partial<TableState>): TableState => ({ ...DEFAULT_STATE, ...p });

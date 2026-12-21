@@ -1,3 +1,4 @@
+import { longDate } from './format';
 import type { AlertLevel, ClientListItem } from './queries';
 
 /** Rules for the "needs attention" list on the overview. */
@@ -35,6 +36,17 @@ export function attentionItems(clients: ClientListItem[]): AttentionItem[] {
         clientName: c.name,
         level: 'WARNING',
         message: `Portfolio is ${Math.round(c.rebalance.maxDriftPct)} points away from its target allocation.`,
+      });
+    }
+    const overdue = [...(c.overdueTasks ?? [])].sort((a, b) => a.dueDate.localeCompare(b.dueDate));
+    if (overdue.length > 0) {
+      const first = overdue[0];
+      const more = overdue.length > 1 ? ` (+${overdue.length - 1} more)` : '';
+      items.push({
+        clientId: c.id,
+        clientName: c.name,
+        level: 'WARNING',
+        message: `Follow-up overdue since ${longDate(first.dueDate)}: ${first.title}${more}`,
       });
     }
   }

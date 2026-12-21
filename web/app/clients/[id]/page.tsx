@@ -5,6 +5,8 @@ import { CLIENT_DETAIL, type ClientDetail } from '@/lib/queries';
 import { money, signedMoney, signedPct, tone } from '@/lib/format';
 import { AllocationStrip } from '@/components/AllocationStrip';
 import { AddHoldingForm } from '@/components/AddHoldingForm';
+import { ClientNotes } from '@/components/ClientNotes';
+import { ClientTasks } from '@/components/ClientTasks';
 import { FounderPanel } from '@/components/FounderPanel';
 import { WhatIfPanel } from '@/components/WhatIfPanel';
 import { FounderForm } from '@/components/FounderForm';
@@ -99,6 +101,10 @@ export default async function ClientPage({
           <FounderForm clientId={client.id} profile={client.founderProfile} />
         </details>
       </section>
+
+      <ClientTasks clientId={client.id} tasks={client.tasks} today={today} />
+
+      <ClientNotes clientId={client.id} notes={client.notes} />
     </>
   );
 }
