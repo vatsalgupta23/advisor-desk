@@ -10,6 +10,8 @@ export interface Env {
   DEMO_MODE: boolean;
   TRUST_PROXY: boolean;
   SNAPSHOT_SCHEDULER: boolean;
+  RUN_MIGRATIONS_ON_START: boolean;
+  DB_POOL_MAX: number;
 }
 
 const NODE_ENVS = ['development', 'test', 'production'] as const;
@@ -29,7 +31,11 @@ function str(raw: Record<string, unknown>, key: string): string | undefined {
 export function validateEnv(raw: Record<string, unknown>): Env {
   const errors: string[] = [];
 
-  const nodeEnvRaw = str(raw, 'NODE_ENV') ?? 'development';
+  // Vercel sets VERCEL=1 at build and run time. A deployment there is never a development environment, so a
+  // missing NODE_ENV must not quietly enable the dev-only session secret or the query editor.
+  const onVercel = str(raw, 'VERCEL') === '1';
+
+  const nodeEnvRaw = str(raw, 'NODE_ENV') ?? (onVercel ? 'production' : 'development');
   let nodeEnv: Env['NODE_ENV'] = 'development';
   if ((NODE_ENVS as readonly string[]).includes(nodeEnvRaw)) {
     nodeEnv = nodeEnvRaw as Env['NODE_ENV'];
@@ -56,6 +62,8 @@ export function validateEnv(raw: Record<string, unknown>): Env {
 
   const port = int('PORT', 4000, 1, 65535);
   const priceCache = int('PRICE_CACHE_SECONDS', 60, 0, 86400);
+  // Per instance. Vercel can run several instances at once, so each one keeps a small pool.
+  const dbPoolMax = int('DB_POOL_MAX', onVercel ? 5 : 10, 1, 100);
 
   const dbLoggingRaw = (str(raw, 'DB_LOGGING') ?? 'false').toLowerCase();
   if (dbLoggingRaw !== 'true' && dbLoggingRaw !== 'false') {
@@ -69,7 +77,10 @@ export function validateEnv(raw: Record<string, unknown>): Env {
   };
   const demoMode = bool('DEMO_MODE');
   const trustProxy = bool('TRUST_PROXY');
-  const snapshotScheduler = bool('SNAPSHOT_SCHEDULER', 'true'); // hourly in-process daily snapshot
+  // Hourly in-process daily snapshot. Vercel instances don't stay up, so a Vercel schedule does it there.
+  const snapshotScheduler = bool('SNAPSHOT_SCHEDULER', onVercel ? 'false' : 'true');
+  // On Vercel the production build applies migrations, once, before the new version goes live.
+  const runMigrations = bool('RUN_MIGRATIONS_ON_START', onVercel ? 'false' : 'true');
 
   let sessionSecret = str(raw, 'SESSION_SECRET');
   if (nodeEnv === 'production') {
@@ -105,5 +116,7 @@ export function validateEnv(raw: Record<string, unknown>): Env {
     DEMO_MODE: demoMode,
     TRUST_PROXY: trustProxy,
     SNAPSHOT_SCHEDULER: snapshotScheduler,
+    RUN_MIGRATIONS_ON_START: runMigrations,
+    DB_POOL_MAX: dbPoolMax,
   };
 }

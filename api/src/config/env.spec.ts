@@ -22,6 +22,22 @@ describe('validateEnv', () => {
     expect(() => validateEnv({ DATABASE_URL: 'x', SNAPSHOT_SCHEDULER: 'maybe' })).toThrow(/SNAPSHOT_SCHEDULER/);
   });
 
+  it('defaults to production behaviour on Vercel, even without NODE_ENV', () => {
+    const vercel = { VERCEL: '1', DATABASE_URL: 'postgres://x' };
+    expect(() => validateEnv(vercel)).toThrow(/SESSION_SECRET/);
+    expect(validateEnv({ ...vercel, SESSION_SECRET: 'x'.repeat(32) })).toMatchObject({
+      NODE_ENV: 'production',
+      SNAPSHOT_SCHEDULER: false,
+      RUN_MIGRATIONS_ON_START: false,
+      DB_POOL_MAX: 5,
+    });
+  });
+
+  it('runs migrations on start by default elsewhere', () => {
+    expect(validateEnv({ DATABASE_URL: 'x' })).toMatchObject({ RUN_MIGRATIONS_ON_START: true, DB_POOL_MAX: 10 });
+    expect(() => validateEnv({ DATABASE_URL: 'x', DB_POOL_MAX: '0' })).toThrow(/DB_POOL_MAX/);
+  });
+
   it('rejects a non-numeric PORT', () => {
     expect(() => validateEnv({ DATABASE_URL: 'x', PORT: 'abc' })).toThrow(/PORT/);
   });

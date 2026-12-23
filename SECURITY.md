@@ -32,6 +32,7 @@ This is a personal project maintained on a best-effort basis. I'll acknowledge r
 - **Per-account sign-in limit.** After 10 sign-in attempts for one email within 15 minutes, further attempts for that email get `TOO_MANY_REQUESTS` for the rest of the window, even with the right password, and no password check runs. A successful sign-in resets the count. Unknown emails are counted the same way, so the limit doesn't reveal which emails have accounts. The count lives in Postgres (shared by all API instances) and is keyed by an HMAC of the email, never the email itself.
 - **The demo** account is an ordinary advisor with no usable password. Its sign-in only works when `DEMO_MODE=true`, and only while the account has no password. Nobody can sign up with the demo email or the legacy placeholder email (`legacy@advisor-desk.local`), even before those accounts exist.
 - **Client IP.** Rate limits rely on the real visitor IP. The API reads `X-Forwarded-For` only when `TRUST_PROXY=true`, and the web app forwards a visitor IP only when `TRUST_PROXY_HEADERS=true`. `TRUST_PROXY=true` is safe only when the API is **not publicly reachable** (private network, behind the web app), because otherwise the header can be spoofed.
+- **On Vercel** the API has no public route, and the daily job is a private function only Vercel's scheduler can call. The API endpoint it uses (`/internal/daily-job`) needs a token derived from `SESSION_SECRET`. A missing `NODE_ENV` there counts as production, so the dev-only session secret is never used.
 - **Production** refuses to start without a `SESSION_SECRET` of at least 32 characters.
 
 ### Not implemented yet
@@ -44,6 +45,8 @@ The API's `package.json` uses npm `overrides` to force patched versions of two p
 
 - `ws` 8.23.0
 - `@graphql-tools/utils` 12.1.0
+
+The web app overrides `zod` to 4.6.7, because `@vercel/schedules` brings in an older version with a known advisory.
 
 `npm audit --audit-level=high` runs in CI for both packages.
 
