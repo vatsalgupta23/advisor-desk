@@ -32,7 +32,7 @@ export function validateEnv(raw: Record<string, unknown>): Env {
   const errors: string[] = [];
 
   // Vercel sets VERCEL=1 at build and run time. A deployment there is never a development environment, so a
-  // missing NODE_ENV must not quietly enable the dev-only session secret or the query editor.
+  // missing or non-production NODE_ENV must not enable the dev-only session secret or the query editor.
   const onVercel = str(raw, 'VERCEL') === '1';
 
   const nodeEnvRaw = str(raw, 'NODE_ENV') ?? (onVercel ? 'production' : 'development');
@@ -41,6 +41,10 @@ export function validateEnv(raw: Record<string, unknown>): Env {
     nodeEnv = nodeEnvRaw as Env['NODE_ENV'];
   } else {
     errors.push(`NODE_ENV must be one of ${NODE_ENVS.join(', ')} (got "${nodeEnvRaw}")`);
+  }
+  if (onVercel && nodeEnv !== 'production') {
+    errors.push(`NODE_ENV must be production on Vercel, or unset (got "${nodeEnvRaw}")`);
+    nodeEnv = 'production'; // so the production-only checks below are reported too
   }
 
   let databaseUrl = str(raw, 'DATABASE_URL');

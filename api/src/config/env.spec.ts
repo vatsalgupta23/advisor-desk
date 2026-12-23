@@ -33,6 +33,12 @@ describe('validateEnv', () => {
     });
   });
 
+  it('refuses a non-production NODE_ENV on Vercel, which would enable the dev-only secret', () => {
+    for (const NODE_ENV of ['development', 'test']) {
+      expect(() => validateEnv({ VERCEL: '1', NODE_ENV })).toThrow(/NODE_ENV must be production on Vercel[^]*DATABASE_URL[^]*SESSION_SECRET/);
+    }
+  });
+
   it('runs migrations on start by default elsewhere', () => {
     expect(validateEnv({ DATABASE_URL: 'x' })).toMatchObject({ RUN_MIGRATIONS_ON_START: true, DB_POOL_MAX: 10 });
     expect(() => validateEnv({ DATABASE_URL: 'x', DB_POOL_MAX: '0' })).toThrow(/DB_POOL_MAX/);

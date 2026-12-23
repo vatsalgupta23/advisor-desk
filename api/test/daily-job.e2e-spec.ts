@@ -37,11 +37,23 @@ describe('daily job (e2e)', () => {
 
   it('puts the demo account back and records one snapshot per client, however often it runs', async () => {
     const auth = `Bearer ${dailyJobToken(SECRET)}`;
-    expect((await run(auth).expect(200)).body).toEqual({ snapshots: 4, demoReset: true });
+    expect((await run(auth).expect(200)).body).toEqual({ snapshots: 4, demoReset: true, skipped: false });
     await ds.query(`UPDATE "client" SET "name" = 'Vandalised'`);
-    expect((await run(auth).expect(200)).body).toEqual({ snapshots: 4, demoReset: true });
+    expect((await run(auth).expect(200)).body).toEqual({ snapshots: 4, demoReset: true, skipped: false });
     expect(await names()).toHaveLength(4);
     expect(await names()).not.toContain('Vandalised');
+  });
+
+  it('survives overlapping runs', async () => {
+    const auth = `Bearer ${dailyJobToken(SECRET)}`;
+    // Once with the demo account in place and once creating it from nothing.
+    for (const empty of [false, true]) {
+      if (empty) await resetDatabase();
+      const results = await Promise.all([run(auth), run(auth), run(auth), run(auth)]);
+      expect(results.map((r) => r.status)).toEqual([200, 200, 200, 200]);
+      expect(results.some((r) => !r.body.skipped && r.body.snapshots === 4)).toBe(true);
+      expect(await names()).toHaveLength(4);
+    }
   });
 
   it('leaves the demo account alone when demo mode is off', async () => {
@@ -52,7 +64,7 @@ describe('daily job (e2e)', () => {
         .post('/internal/daily-job')
         .set('Authorization', `Bearer ${dailyJobToken(SECRET)}`)
         .expect(200);
-      expect(res.body).toEqual({ snapshots: 4, demoReset: false });
+      expect(res.body).toEqual({ snapshots: 4, demoReset: false, skipped: false });
       expect(new Set(await names())).toEqual(new Set(['Kept']));
     } finally {
       await plain.close();

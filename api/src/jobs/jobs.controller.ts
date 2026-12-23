@@ -6,9 +6,14 @@ import { seedDemoData } from '../demo/demo-data';
 import { SnapshotsService, todayUtc } from '../snapshots/snapshots.service';
 import { isDailyJobRequest } from './job-token';
 
+/** Postgres advisory lock key for the daily job. Any fixed number works, as long as nothing else uses it. */
+const DAILY_JOB_LOCK = 720_401;
+
 export interface DailyJobResult {
   snapshots: number;
   demoReset: boolean;
+  /** True when another run was already in progress, so this one did nothing. */
+  skipped: boolean;
 }
 
 /**
@@ -31,8 +36,15 @@ export class JobsController {
     if (!isDailyJobRequest(authorization, this.config.getOrThrow<string>('SESSION_SECRET'))) {
       throw new UnauthorizedException();
     }
-    const demoReset = this.config.get<boolean>('DEMO_MODE') === true;
-    if (demoReset) await seedDemoData(this.dataSource.manager);
-    return { snapshots: await this.snapshots.snapshotAll(todayUtc()), demoReset };
+    // A schedule can deliver the same run twice, and two resets at once would collide. This transaction only
+    // holds the lock (released when it ends, also through Neon's pooler); the work uses its own connections.
+    return this.dataSource.transaction(async (lock) => {
+      const [{ locked }] = await lock.query('SELECT pg_try_advisory_xact_lock($1) AS locked', [DAILY_JOB_LOCK]);
+      if (!locked) return { snapshots: 0, demoReset: false, skipped: true };
+
+      const demoReset = this.config.get<boolean>('DEMO_MODE') === true;
+      if (demoReset) await seedDemoData(this.dataSource.manager);
+      return { snapshots: await this.snapshots.snapshotAll(todayUtc()), demoReset, skipped: false };
+    });
   }
 }

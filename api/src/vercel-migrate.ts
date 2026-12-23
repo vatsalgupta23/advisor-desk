@@ -15,7 +15,8 @@ async function main(): Promise<void> {
     return;
   }
 
-  // Schema changes go over Neon's direct connection; the pooled one is for the running app.
+  // Schema changes go over Neon's direct connection; the pooled one is for the running app. Databases without
+  // a separate direct address use DATABASE_URL.
   const direct = process.env.DATABASE_URL_UNPOOLED?.trim();
   if (direct) AppDataSource.setOptions({ url: direct });
 

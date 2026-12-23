@@ -6,7 +6,7 @@ type EnvVars = Record<string, string | undefined>;
  */
 export function apiUrl(env: EnvVars): string {
   if (env.API_INTERNAL_URL) return new URL('/graphql', env.API_INTERNAL_URL).toString();
-  return env.API_URL ?? 'http://localhost:4000/graphql';
+  return env.API_URL || 'http://localhost:4000/graphql';
 }
 
 /**

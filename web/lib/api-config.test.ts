@@ -9,6 +9,7 @@ describe('apiUrl', () => {
 
   it('falls back to API_URL, then to the local API', () => {
     expect(apiUrl({ API_URL: 'http://api:4000/graphql' })).toBe('http://api:4000/graphql');
+    expect(apiUrl({ API_INTERNAL_URL: '', API_URL: '' })).toBe('http://localhost:4000/graphql');
     expect(apiUrl({})).toBe('http://localhost:4000/graphql');
   });
 });
