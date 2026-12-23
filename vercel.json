@@ -1,0 +1,55 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "regions": [
+    "iad1"
+  ],
+  "git": {
+    "deploymentEnabled": {
+      "**": false,
+      "main": true
+    }
+  },
+  "services": {
+    "web": {
+      "root": "web",
+      "framework": "nextjs",
+      "bindings": [
+        {
+          "type": "service",
+          "service": "api",
+          "format": "url",
+          "env": "API_INTERNAL_URL"
+        }
+      ],
+      "functions": {
+        "app/api/jobs/daily/route.ts": {
+          "experimentalTriggers": [
+            {
+              "type": "schedule/v1beta"
+            }
+          ]
+        }
+      }
+    },
+    "api": {
+      "root": "api",
+      "framework": "nestjs",
+      "buildCommand": "npm run build:vercel"
+    }
+  },
+  "rewrites": [
+    {
+      "source": "/(.*)",
+      "destination": {
+        "service": "web"
+      }
+    }
+  ],
+  "schedules": {
+    "daily-job": {
+      "schedule": "0 22 * * *",
+      "service": "web",
+      "function": "api/jobs/daily"
+    }
+  }
+}

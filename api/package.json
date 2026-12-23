@@ -4,6 +4,7 @@
   "description": "GraphQL API for the Advisor Desk demo (NestJS + TypeORM + PostgreSQL)",
   "scripts": {
     "build": "nest build",
+    "build:vercel": "nest build && node dist/vercel-migrate.js",
     "start": "node dist/main.js",
     "dev": "nest start --watch",
     "seed": "ts-node src/seed.ts",
@@ -60,6 +61,9 @@
     "ts-node": "^10.9.2",
     "typescript": "^5.9.3",
     "typescript-eslint": "^8.76.0"
+  },
+  "engines": {
+    "node": "22.x"
   },
   "private": true,
   "jest": {

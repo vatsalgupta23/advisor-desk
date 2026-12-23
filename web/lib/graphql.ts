@@ -3,6 +3,7 @@ import { headers } from 'next/headers';
 import { unstable_rethrow } from 'next/navigation';
 import { getSessionCookie } from './session';
 import { clientIp } from './client-ip';
+import { apiUrl, trustProxyHeaders } from './api-config';
 
 /**
  * Tiny GraphQL client. Runs only on the server (Server Components and Server Actions),
@@ -14,13 +15,8 @@ import { clientIp } from './client-ip';
  * - the visitor's IP, as a single-entry `X-Forwarded-For`, so the API's per-IP rate limits
  *   count visitors rather than this server. Only behind a trusted proxy; see `lib/client-ip.ts`.
  */
-const API_URL = process.env.API_URL ?? 'http://localhost:4000/graphql';
-
-/**
- * Set TRUST_PROXY_HEADERS=true only when this web app runs behind a proxy or load balancer you control
- * that appends the client IP to X-Forwarded-For. Otherwise a visitor could pick their own IP.
- */
-const TRUST_PROXY_HEADERS = process.env.TRUST_PROXY_HEADERS === 'true';
+const API_URL = apiUrl(process.env);
+const TRUST_PROXY_HEADERS = trustProxyHeaders(process.env);
 
 export class GraphQLRequestError extends Error {
   constructor(message: string, readonly code?: string) {

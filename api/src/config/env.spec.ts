@@ -22,6 +22,30 @@ describe('validateEnv', () => {
     expect(() => validateEnv({ DATABASE_URL: 'x', SNAPSHOT_SCHEDULER: 'maybe' })).toThrow(/SNAPSHOT_SCHEDULER/);
   });
 
+  it('defaults to production behaviour on Vercel, even without NODE_ENV', () => {
+    const vercel = { VERCEL: '1', DATABASE_URL: 'postgres://x' };
+    expect(() => validateEnv(vercel)).toThrow(/SESSION_SECRET/);
+    expect(validateEnv({ ...vercel, SESSION_SECRET: 'x'.repeat(32) })).toMatchObject({
+      NODE_ENV: 'production',
+      SNAPSHOT_SCHEDULER: false,
+      RUN_MIGRATIONS_ON_START: false,
+      DB_POOL_MAX: 5,
+    });
+  });
+
+  it('refuses a non-production NODE_ENV on Vercel, which would enable the dev-only secret', () => {
+    for (const NODE_ENV of ['development', 'test']) {
+      expect(() => validateEnv({ VERCEL: '1', NODE_ENV })).toThrow(/NODE_ENV must be production on Vercel[^]*DATABASE_URL[^]*SESSION_SECRET/);
+    }
+  });
+
+  it('runs migrations on start by default elsewhere', () => {
+    expect(validateEnv({ DATABASE_URL: 'x' })).toMatchObject({ RUN_MIGRATIONS_ON_START: true, DB_POOL_MAX: 10 });
+    // The daily job needs two connections at once, so a pool of one would hang it.
+    expect(() => validateEnv({ DATABASE_URL: 'x', DB_POOL_MAX: '1' })).toThrow(/DB_POOL_MAX/);
+    expect(validateEnv({ DATABASE_URL: 'x', DB_POOL_MAX: '2' }).DB_POOL_MAX).toBe(2);
+  });
+
   it('rejects a non-numeric PORT', () => {
     expect(() => validateEnv({ DATABASE_URL: 'x', PORT: 'abc' })).toThrow(/PORT/);
   });

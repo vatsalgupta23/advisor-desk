@@ -254,6 +254,8 @@ API (`api/.env`, see `api/.env.example`):
 | `SESSION_SECRET` | Signs session cookies. Required in production, at least 32 characters. A fixed dev-only value is used outside production. |
 | `DEMO_MODE` | `true` enables the one-click demo sign-in. Default `false`. |
 | `SNAPSHOT_SCHEDULER` | `false` turns off the hourly in-process daily portfolio snapshot (dates are UTC). `npm run snapshot` in `api/` takes one snapshot and exits. Default `true`. |
+| `RUN_MIGRATIONS_ON_START` | `false` stops the API applying pending migrations when it starts. Default `true` (`false` on Vercel). |
+| `DB_POOL_MAX` | Most database connections per API instance. Default `10` (`5` on Vercel), minimum `2`. |
 | `TRUST_PROXY` | `true` makes the API read the client IP from `X-Forwarded-For` for rate limiting. Default `false`. |
 | `CORS_ORIGINS` | Comma-separated browser origins allowed to call the API. |
 | `FMP_API_KEY` | Optional live prices. |
@@ -262,7 +264,7 @@ Web (`web/.env.local`, see `web/.env.example`):
 
 | Variable | Purpose |
 | --- | --- |
-| `API_URL` | GraphQL endpoint of the API. |
+| `API_URL` | GraphQL endpoint of the API. Not needed on Vercel, where `API_INTERNAL_URL` is set for you. |
 | `TRUST_PROXY_HEADERS` | `true` makes the web app forward the visitor IP to the API. Default `false`. |
 
 ### Running in production
@@ -274,6 +276,30 @@ Web (`web/.env.local`, see `web/.env.example`):
 - Rate limits per IP and per advisor are kept in memory by each API instance, so running several instances multiplies them. The per-account sign-in limit is stored in Postgres and shared.
 - Run `npm run migration:run`, `npm run seed` and `npm run demo:reset` (from `api/`) with the same environment as the API: `NODE_ENV=production`, `DATABASE_URL`, `SESSION_SECRET` and the rest. They validate the configuration the same way and refuse to start without it.
 - Demo: run `npm run seed` first (in production it needs `ALLOW_SEED_IN_PRODUCTION=true`), then turn on `DEMO_MODE=true`. Schedule `npm run demo:reset` (for example hourly) with your platform's cron.
+
+### Deploying to Vercel
+
+[vercel.json](vercel.json) deploys both apps as one Vercel project, using [Services](https://vercel.com/docs/services) and [Schedules](https://vercel.com/docs/schedules). Both are in beta.
+
+- The web app gets the public URL. The API has no public route; the web app reaches it at a private address.
+- Only `main` deploys. Other branches don't, so a pull request can't touch the production database.
+- The production build applies pending migrations, and creates the demo account the first time `DEMO_MODE` is on. The old version keeps serving until the new one is ready, so a migration has to work with both.
+- Once a day, after the US market closes, a private scheduled function resets the demo account and records portfolio snapshots.
+
+One-time setup:
+
+1. In Vercel, import this repository. Keep the root directory as the repository root. The first deployment fails on purpose until steps 2 and 3 are done.
+2. Under **Storage**, add **Neon** Postgres in the Washington, D.C. (`iad1` / `us-east-1`) region and connect it to the project's **Production** environment. It sets `DATABASE_URL` and `DATABASE_URL_UNPOOLED`.
+3. Add these Production environment variables, then deploy again:
+
+   | Variable | Value |
+   | --- | --- |
+   | `SESSION_SECRET` | A random string: `node -e "console.log(require('crypto').randomBytes(48).toString('base64url'))"` |
+   | `TRUST_PROXY` | `true`, so rate limits count visitors. Safe here because the API is private. |
+   | `DEMO_MODE` | `true` for the one-click demo. |
+   | `FMP_API_KEY` | Optional, for live prices. |
+
+4. Under **Settings → Build and Deployment → Deployment Checks**, require the GitHub checks **API**, **Web** and **Secret scan**. A new version then gets the public URL only after they pass on `main`.
 
 ## Security
 

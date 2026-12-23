@@ -23,6 +23,7 @@ import { TargetsModule } from './targets/targets.module';
 import { TargetsService } from './targets/targets.service';
 import { ImportsModule } from './imports/imports.module';
 import { NotesModule } from './notes/notes.module';
+import { JobsModule } from './jobs/jobs.module';
 import { NotesService } from './notes/notes.service';
 
 @Module({
@@ -39,7 +40,9 @@ import { NotesService } from './notes/notes.service';
         // Schema changes are applied by migrations (src/migrations), never by auto-sync.
         synchronize: false,
         migrations: [__dirname + '/migrations/*.{ts,js}'],
-        migrationsRun: true,
+        // On by default; off on Vercel, where the production build runs them (src/vercel-migrate.ts).
+        migrationsRun: config.get<boolean>('RUN_MIGRATIONS_ON_START') === true,
+        extra: { max: config.get<number>('DB_POOL_MAX') },
         // Set DB_LOGGING=true in .env to print every SQL query (handy for seeing DataLoader batching).
         logging: config.get<boolean>('DB_LOGGING') === true,
       }),
@@ -93,6 +96,7 @@ import { NotesService } from './notes/notes.service';
     TargetsModule,
     NotesModule,
     ImportsModule,
+    JobsModule,
   ],
   // Order matters: AuthGuard runs first so the advisor is on the context, then the rate limiter.
   providers: [
