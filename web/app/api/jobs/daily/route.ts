@@ -1,5 +1,5 @@
 import { handleSchedule } from '@vercel/schedules';
-import { apiUrl } from '@/lib/api-config';
+import { dailyJobUrl } from '@/lib/api-config';
 import { dailyJobToken } from '@/lib/job-token';
 
 export const maxDuration = 300;
@@ -12,7 +12,7 @@ export const POST = handleSchedule(async () => {
   const secret = process.env.SESSION_SECRET;
   if (!secret) throw new Error('SESSION_SECRET is not set, so the daily job cannot call the API.');
 
-  const res = await fetch(new URL('/internal/daily-job', apiUrl(process.env)), {
+  const res = await fetch(dailyJobUrl(process.env), {
     method: 'POST',
     headers: { authorization: `Bearer ${dailyJobToken(secret)}` },
     cache: 'no-store',

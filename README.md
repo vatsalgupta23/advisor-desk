@@ -255,7 +255,7 @@ API (`api/.env`, see `api/.env.example`):
 | `DEMO_MODE` | `true` enables the one-click demo sign-in. Default `false`. |
 | `SNAPSHOT_SCHEDULER` | `false` turns off the hourly in-process daily portfolio snapshot (dates are UTC). `npm run snapshot` in `api/` takes one snapshot and exits. Default `true`. |
 | `RUN_MIGRATIONS_ON_START` | `false` stops the API applying pending migrations when it starts. Default `true` (`false` on Vercel). |
-| `DB_POOL_MAX` | Most database connections per API instance. Default `10` (`5` on Vercel). |
+| `DB_POOL_MAX` | Most database connections per API instance. Default `10` (`5` on Vercel), minimum `2`. |
 | `TRUST_PROXY` | `true` makes the API read the client IP from `X-Forwarded-For` for rate limiting. Default `false`. |
 | `CORS_ORIGINS` | Comma-separated browser origins allowed to call the API. |
 | `FMP_API_KEY` | Optional live prices. |

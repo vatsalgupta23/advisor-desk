@@ -21,7 +21,7 @@ describe('daily job (e2e)', () => {
     (await ds.query(`SELECT "name" FROM "client"`)).map((c: { name: string }) => c.name);
 
   beforeAll(async () => {
-    ({ app } = await createTestApp({ DEMO_MODE: 'true', SESSION_SECRET: SECRET }));
+    ({ app } = await createTestApp({ DB_POOL_MAX: '2', DEMO_MODE: 'true', SESSION_SECRET: SECRET }));
     ds = app.get(DataSource);
     await resetDatabase();
   });

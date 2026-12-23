@@ -67,7 +67,8 @@ export function validateEnv(raw: Record<string, unknown>): Env {
   const port = int('PORT', 4000, 1, 65535);
   const priceCache = int('PRICE_CACHE_SECONDS', 60, 0, 86400);
   // Per instance. Vercel can run several instances at once, so each one keeps a small pool.
-  const dbPoolMax = int('DB_POOL_MAX', onVercel ? 5 : 10, 1, 100);
+  // At least 2: the daily job holds its lock on one connection while it works on another.
+  const dbPoolMax = int('DB_POOL_MAX', onVercel ? 5 : 10, 2, 100);
 
   const dbLoggingRaw = (str(raw, 'DB_LOGGING') ?? 'false').toLowerCase();
   if (dbLoggingRaw !== 'true' && dbLoggingRaw !== 'false') {

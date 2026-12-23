@@ -41,7 +41,9 @@ describe('validateEnv', () => {
 
   it('runs migrations on start by default elsewhere', () => {
     expect(validateEnv({ DATABASE_URL: 'x' })).toMatchObject({ RUN_MIGRATIONS_ON_START: true, DB_POOL_MAX: 10 });
-    expect(() => validateEnv({ DATABASE_URL: 'x', DB_POOL_MAX: '0' })).toThrow(/DB_POOL_MAX/);
+    // The daily job needs two connections at once, so a pool of one would hang it.
+    expect(() => validateEnv({ DATABASE_URL: 'x', DB_POOL_MAX: '1' })).toThrow(/DB_POOL_MAX/);
+    expect(validateEnv({ DATABASE_URL: 'x', DB_POOL_MAX: '2' }).DB_POOL_MAX).toBe(2);
   });
 
   it('rejects a non-numeric PORT', () => {
